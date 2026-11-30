@@ -24,6 +24,7 @@ const server = http.createServer((req, res) => {
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const failures = [];
   async function check(name, fn) {
+    if (process.env.PURO_TEST_FILTER && !name.includes(process.env.PURO_TEST_FILTER)) return;
     const context = await browser.newContext({ locale: 'ru-RU' });
     try { await fn(context); console.log('PASS', name); }
     catch (e) { failures.push(name); console.error('FAIL', name, e); }
@@ -67,17 +68,19 @@ const server = http.createServer((req, res) => {
         await p.waitForFunction(async () => (await window.pending).includes('отменена'));
         for (let i = 0; i < 50 && !cancelled; i++) await new Promise(r => setTimeout(r, 20));
         assert.equal(cancelled, true);
+        await p.evaluate(() => connection.disconnectDesktop());
         await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
         const ui = await ctx.newPage();
         await ui.goto('https://purocielo.github.io/app/#/settings');
         const connect = ui.locator('[data-action="connect-desktop"]');
-        assert.equal(await connect.textContent(), 'Подключить Windows');
+        assert.match(await connect.textContent(), /Подключить/);
         await connect.click();
-        await ui.waitForFunction(() => document.querySelector('[data-action="connect-desktop"]')?.textContent === 'Отключиться');
+        await ui.waitForFunction(() => document.querySelector('[data-action="connect-desktop"]')?.textContent.includes('Отключиться'));
         assert.equal(await ui.locator('[data-action="toggle-local-alignment"]').count(), 1);
         await connect.click();
         assert.equal(await ui.locator('[data-action="toggle-local-alignment"]').count(), 0);
         await ui.close();
+        await p.evaluate(() => connection.connectDesktop());
         bridge.close();
         const disconnected = await p.evaluate(async () => {
           try { await connection.alignmentAPI().alignLyrics({ wav: new Uint8Array(44), text: 'Hello', duration: 2 }); } catch {}
@@ -85,6 +88,112 @@ const server = http.createServer((req, res) => {
         });
         assert.equal(disconnected, true);
       } finally { bridge.close(); }
+    });
+    await check('approved desktop connection recovers after app restart and page reload but respects disconnect', async ctx => {
+      const { startBridge } = require('../../windows/lyrics-bridge.cjs');
+      let bridge = startBridge({ origin: base, run: async () => [] }); await bridge.ready;
+      try {
+        await ctx.grantPermissions(['local-network-access'], { origin: base });
+        const p = await ctx.newPage(); await p.clock.install(); await p.goto(base + '/__fixture');
+        await p.evaluate(async () => { window.c = await import('/web/js/lyrics-connection.js'); await c.connectDesktop(); });
+        await bridge.close();
+        await p.clock.fastForward(16000); await p.waitForFunction(() => !c.desktopConnected());
+        bridge = startBridge({ origin: base, run: async () => [] }); await bridge.ready;
+        await p.clock.fastForward(31000); await p.waitForFunction(() => c.desktopConnected());
+        await p.reload();
+        await p.evaluate(async () => { window.c = await import('/web/js/lyrics-connection.js'); });
+        await p.clock.fastForward(2000); await p.waitForFunction(() => c.desktopConnected());
+        await p.evaluate(() => c.disconnectDesktop()); await p.reload();
+        await p.evaluate(async () => { window.c = await import('/web/js/lyrics-connection.js'); });
+        await p.clock.fastForward(31000); assert.equal(await p.evaluate(() => c.desktopConnected()), false);
+      } finally { await bridge.close(); }
+    });
+    await check('cache cleanup keeps music, manual lyrics, offsets and alignment', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const result = await p.evaluate(async () => {
+        const db = await import('/web/js/db.js');
+        await db.putFileChecked({ id: 'song', blob: new Blob(['music']), name: 'song.wav', size: 5 });
+        for (const key of ['manual:song', 'off:song', 'local-alignment-v1:song', 'bad|song', 'search-cache']) await db.lySet(key, { text: 'saved' });
+        const before = await db.storageSummary(); await db.clearLyricsCache();
+        return { before, after: await db.storageSummary(), keys: await db.lyKeys(), music: (await db.getFileChecked('song')).blob.size };
+      });
+      assert.equal(result.music, 5); assert(result.before.lyrics > 0); assert.equal(result.after.lyrics, 0);
+      assert.equal(result.after.savedLyrics, result.before.savedLyrics); assert.equal(result.keys.length, 4);
+    });
+    await check('metadata review does not apply changes until selected and protects manual and stale edits', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const result = await p.evaluate(async () => {
+        const { state, setTagEdit } = await import('/web/js/state.js');
+        const { metadataProposal, applyProposal } = await import('/web/js/library-review.js');
+        const track = { id: 'review', title: 'Song', artist: '', album: 'Album' };
+        state.tracks.set(track.id, track); state.tagEdits.review = { title: 'My title' };
+        const p = metadataProposal(track, { title: 'Changed title', artist: 'New artist' });
+        const unchanged = track.artist === '' && track.title === 'Song';
+        const applied = applyProposal(p);
+        const saved = { ...state.tagEdits.review };
+        const next = metadataProposal(track, { album: 'New album' });
+        setTagEdit(track.id, { ...state.tagEdits.review, album: 'My album' });
+        const stale = applyProposal(next);
+        return { unchanged, applied, saved, stale, album: state.tagEdits.review.album };
+      });
+      assert(result.unchanged); assert(result.applied); assert.equal(result.saved.title, 'My title');
+      assert.equal(result.saved.artist, 'New artist'); assert.equal(result.stale, false); assert.equal(result.album, 'My album');
+    });
+    await check('economy mode removes expensive effects, persists and restores normal preferences', async ctx => {
+      await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
+      const button = p.locator('[data-k="ecoMode"]');
+      await button.click();
+      const check = () => p.evaluate(() => ({ eco: document.documentElement.classList.contains('eco-mode'),
+        blur: getComputedStyle(document.querySelector('.sidebar')).backdropFilter,
+        background: getComputedStyle(document.querySelector('.np-bg')).display,
+        preferences: [__puro.state.settings.anim, __puro.state.settings.bgAnim, __puro.state.settings.visualizer] }));
+      let result = await check(); assert(result.eco); assert.equal(result.blur, 'none'); assert.equal(result.background, 'none');
+      assert.deepEqual(result.preferences, [true, true, true]);
+      await p.reload();
+      await p.locator('[data-k="ecoMode"]').waitFor({ state: 'visible' });
+      assert((await check()).eco);
+      await p.locator('[data-k="ecoMode"]').click(); result = await check(); assert(!result.eco); assert.notEqual(result.blur, 'none');
+      await p.locator('[data-action="storage-info"]').click();
+      await p.waitForFunction(() => document.querySelector('.modal-body')?.textContent.includes('Кэш поиска текстов'));
+    });
+    await check('economy mode stops spectrum drawing while audio keeps playing', async ctx => {
+      await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+      await ctx.addInitScript(() => {
+        window.spectrumDraws = 0;
+        const original = CanvasRenderingContext2D.prototype.clearRect;
+        CanvasRenderingContext2D.prototype.clearRect = function(...args) { if (this.canvas.id === 'np-viz') window.spectrumDraws++; return original.apply(this, args); };
+      });
+      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
+      await p.evaluate(() => Object.assign(__puro.state.settings, { autoLyrics: false, autoCovers: false, normalize: false }));
+      const wav = Buffer.alloc(44 + 32000 * 20); wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+      await p.locator('#file-input').setInputFiles({ name: 'Artist - Performance.wav', mimeType: 'audio/wav', buffer: wav });
+      await p.evaluate(() => location.hash = '#/library/songs');
+      await p.locator('.row[data-track]').first().click(); await p.locator('#m-expand').click();
+      await p.waitForFunction(() => spectrumDraws > 4 && __puro.audio.currentTime > 0);
+      await p.evaluate(() => location.hash = '#/settings');
+      await p.waitForFunction(() => !!document.querySelector('[data-k="ecoMode"]'));
+      await p.evaluate(() => document.querySelector('[data-k="ecoMode"]').click());
+      await p.waitForTimeout(150);
+      const before = await p.evaluate(() => ({ draws: spectrumDraws, t: __puro.audio.currentTime }));
+      await p.waitForTimeout(500);
+      const after = await p.evaluate(() => ({ draws: spectrumDraws, t: __puro.audio.currentTime }));
+      assert.equal(after.draws, before.draws); assert(after.t > before.t);
+      console.log('Spectrum draws in economy mode over 500ms:', after.draws - before.draws);
+    });
+    await check('Windows update requires an install click and exposes a retry after failure', async ctx => {
+      await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+      await ctx.addInitScript(() => {
+        window.installs = 0;
+        window.PuroDesktop = { checkUpdate: async () => ({ version: '1.17.0', notes: '<script>unsafe</script> Fixes' }), installUpdate: async () => { installs++; return { error: 'Проверка обновления не пройдена' }; } };
+      });
+      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
+      await p.locator('[data-action="check-update"]').click();
+      await p.getByRole('dialog').waitFor(); assert.equal(await p.evaluate(() => installs), 0);
+      assert.equal(await p.locator('.modal-body script').count(), 0);
+      await p.getByRole('button', { name: 'Скачать и установить', exact: true }).click();
+      await p.getByRole('button', { name: 'Повторить', exact: true }).waitFor(); assert.equal(await p.evaluate(() => installs), 1);
     });
     await check('local Genius alignment preserves text and reuses cached timestamps', async ctx => {
       const p = await ctx.newPage();

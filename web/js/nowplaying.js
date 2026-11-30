@@ -396,7 +396,7 @@ function frame() {
     $('#mini-thin-fill').style.width = (d ? (t / d) * 100 : 0) + '%';
     if (npOpen) {
         updateLyrics(t);
-        return state.settings.visualizer ? drawViz() : false;
+        return state.settings.visualizer && !state.settings.ecoMode ? drawViz() : false;
     }
     return false;
 }
@@ -404,8 +404,8 @@ function startLoop() { if (raf)
     return;
     let lastFrame = 0;
     const loop = now => {
-        if (document.hidden) { raf = 0; return; }
-        const interval = npOpen ? 1000 / 30 : 100;
+        if (document.hidden || document.documentElement.classList.contains('window-hidden')) { raf = 0; return; }
+        const interval = npOpen && !state.settings.ecoMode ? 1000 / 30 : 100;
         if (now - lastFrame < interval) { raf = requestAnimationFrame(loop); return; }
         lastFrame = now;
         const more = frame();
@@ -413,7 +413,7 @@ function startLoop() { if (raf)
     };
     raf = requestAnimationFrame(loop);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) startLoop(); });
+document.addEventListener('puro-visibility', () => { if (!document.documentElement.classList.contains('window-hidden')) startLoop(); });
 
 // ---------- открытие / закрытие ----------
 const lyricsOn = () => state.settings.showLyrics !== false;

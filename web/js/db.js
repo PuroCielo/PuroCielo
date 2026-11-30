@@ -52,3 +52,27 @@ export const kvSet = safe((k, v) => tx('kv', 'readwrite', s => s.put(v, k)));
 export const lyGet = safe(k => tx('lyrics', 'readonly', s => s.get(k)));
 export const lyKeys = safe(async () => (await tx('lyrics', 'readonly', s => s.getAllKeys())) || []);
 export const lySet = safe((k, v) => tx('lyrics', 'readwrite', s => s.put(v, k)));
+
+const protectedLyricsKey = key => /^(manual:|off:|local-alignment-|bad\|)/.test(String(key));
+async function walkStore(store, mode, visit) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(store, mode), request = transaction.objectStore(store).openCursor();
+        request.onsuccess = () => { const cursor = request.result; if (cursor) { visit(cursor); cursor.continue(); } };
+        transaction.oncomplete = resolve;
+        transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    });
+}
+export async function storageSummary() {
+    const result = { music: 0, referenced: 0, lyrics: 0, savedLyrics: 0, count: 0 };
+    await walkStore('files', 'readonly', cursor => {
+        const r = cursor.value; result.count++;
+        result.music += (r.blob?.size || 0) + (r.coverBlob?.size || 0);
+        if (r.native) result.referenced += r.size || 0;
+    });
+    await walkStore('lyrics', 'readonly', cursor => {
+        result[protectedLyricsKey(cursor.key) ? 'savedLyrics' : 'lyrics'] += new Blob([JSON.stringify(cursor.value)]).size;
+    });
+    return result;
+}
+export const clearLyricsCache = () => walkStore('lyrics', 'readwrite', cursor => { if (!protectedLyricsKey(cursor.key)) cursor.delete(); });
