@@ -72,7 +72,7 @@ export function initBgFx() {
         root.classList.toggle('has-glow', !!cols);
     };
     const paintCover = async () => {
-        const t = current(), url = state.settings.bgCover !== false ? t?.cover || null : null;
+        const t = current(), url = state.settings.bgCover !== false && !state.settings.ecoMode ? t?.cover || null : null;
         if (cover) {
             cover.style.backgroundImage = t?.cover ? `url("${t.cover}")` : '';
             cover.classList.toggle('on', !!t?.cover);
@@ -96,7 +96,7 @@ export function initBgFx() {
     const paintTop = async () => {
         root.classList.toggle('is-home', /^#?\/?(home)?$/.test(location.hash));
         const t = current() || getTrack(state.recents[0]);
-        const url = state.settings.bgCover !== false ? t?.cover || null : null;
+        const url = state.settings.bgCover !== false && !state.settings.ecoMode ? t?.cover || null : null;
         if (url === topUrl)
             return;
         topUrl = url;
@@ -112,7 +112,7 @@ export function initBgFx() {
     addEventListener('hashchange', paintTop);
     for (const e of ['track', 'library', 'recents', 'covers'])
         on(e, paintTop);
-    on('settings', k => { if (k === 'bgCover' || k === 'all') {
+    on('settings', k => { if (k === 'bgCover' || k === 'ecoMode' || k === 'all') {
         topUrl = undefined;
         paintTop();
     } });
@@ -120,7 +120,7 @@ export function initBgFx() {
     setPalette(null);
     on('track', paintCover);
     on('state', sync);
-    on('settings', k => { if (k === 'bgCover' || k === 'all') {
+    on('settings', k => { if (k === 'bgCover' || k === 'ecoMode' || k === 'all') {
         lastUrl = undefined;
         paintCover();
     } });

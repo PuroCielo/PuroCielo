@@ -1006,3 +1006,15 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .bg-clouds i:nth-child(n+3) { display: none; }
 .np:not(.open) { visibility: hidden; }
 .np-player { isolation: isolate; }
+
+/* Экономия: убираем слои с размытием и визуализатор, сохраняя настройки пользователя. */
+:root.eco-mode *, :root.eco-mode *::before, :root.eco-mode *::after {
+  animation: none !important; transition: none !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+:root.eco-mode .bg-fx, :root.eco-mode .bg-cover, :root.eco-mode .bg-clouds,
+:root.eco-mode .np-bg, :root.eco-mode #np-viz { display: none !important; }
+:root.window-hidden *, :root.window-hidden *::before, :root.window-hidden *::after { animation-play-state: paused !important; }
+.review-row { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.review-row input { flex: 0 0 auto; }
+.review-row small { display: block; margin-top: 5px; color: var(--text-2); overflow-wrap: anywhere; }

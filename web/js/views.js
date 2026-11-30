@@ -1,4 +1,4 @@
-import { desktopConnected, desktopConnecting } from './lyrics-connection.js';
+import { desktopConnected, desktopConnecting, desktopRemembered, windowsDownload } from './lyrics-connection.js';
 import { canAlignLocally, localAlignmentEnabled } from './lyrics-align.js';
 import { derived, getTrack, likedTracks, playlistTracks, smartTracks, state } from './state.js';
 import { icon } from './icons.js';
@@ -556,6 +556,7 @@ export function settingsView() {
 
       <h2 class="sg-title">Фон</h2>
       <div class="settings">
+        ${srow('Экономия ресурсов', 'Отключает движение, размытие фона, прозрачные эффекты и спектр. Обычные настройки сохраняются; музыка продолжает играть.', sw('ecoMode', s.ecoMode))}
         ${srow('Фон от обложки', 'Тёмная тема: чёрный фон и мягкое свечение в цвет обложки. Светлая тема: свет от самой обложки.', sw('bgCover', s.bgCover))}
         ${srow('Движение фона', 'Свет от обложки медленно плывёт.', sw('bgAnim', s.bgAnim))}
       </div>
@@ -565,7 +566,7 @@ export function settingsView() {
         ${srow('Искать обложки', 'Если у песни или альбома нет обложки, плеер найдёт её сам. Заодно найдёт фото артистов.', sw('autoCovers', s.autoCovers !== false))}
         ${srow('Убирать приписки сайтов', 'Например, «Династия (Sefon.Pro)» → «Династия». Файлы не меняются.', sw('stripSource', s.stripSource !== false))}
         ${srow('Тексты песен', 'Если в файле нет текста, плеер сам ищет его онлайн. Не нашёл — покажет «Текст не найден».', sw('autoLyrics', s.autoLyrics))}
-        ${!window.PuroDesktop && !isNative ? srow('Синхронизация через Windows', desktopConnected() ? 'Подключено. Аудио обрабатывается на этом компьютере. Не закрывайте Windows-приложение.' : 'Бесплатно, без сервера: откройте Puro Cielo для Windows 1.15.0 или новее на этом компьютере и подключитесь. Разрешите доступ к локальной сети, если браузер спросит. После перезапуска приложения подключитесь заново.', `<button class="btn btn-soft sm" data-action="connect-desktop" ${desktopConnecting() ? 'disabled' : ''}>${desktopConnecting() ? 'Подключение…' : desktopConnected() ? 'Отключиться' : 'Подключить Windows'}</button>`) : ''}
+        ${!window.PuroDesktop && !isNative ? srow('Синхронизация через Windows', desktopConnected() ? 'Подключено. Аудио обрабатывается на этом компьютере. Не закрывайте Windows-приложение.' : 'Бесплатно, без сервера: откройте Puro Cielo для Windows 1.15.0 или новее на этом компьютере и подключитесь. Разрешите доступ к локальной сети, если браузер спросит. Разрешённое подключение восстанавливается автоматически, пока вкладка открыта.', `<button class="btn btn-soft sm" data-action="connect-desktop" ${desktopConnecting() ? 'disabled' : ''}>${desktopConnecting() ? 'Подключение…' : desktopConnected() ? '● Подключено · Отключиться' : desktopRemembered() ? '↻ Ожидание Windows · Подключить' : 'Подключить Windows'}</button>${!desktopConnected() && desktopRemembered() ? '<button class="btn btn-soft sm" data-action="stop-desktop">Не подключаться автоматически</button>' : ''}${!desktopConnected() ? `<a class="btn btn-soft sm" href="${windowsDownload}" target="_blank" rel="noopener">Скачать Windows</a>` : ''}`) : ''}
         ${canAlignLocally() ? srow('Автосинхронизация Genius', 'Отделение вокала и уточнение слов на CPU для песен до 15 минут. Модели загружаются один раз и занимают несколько ГБ. Обработка может занять несколько минут.', `<button class="btn btn-soft sm" data-action="toggle-local-alignment">${localAlignmentEnabled() ? 'Отключить и остановить' : 'Включить'}</button>`) : ''}
         ${srow('Найти тексты для всей библиотеки', 'Плеер сам проверит все песни без текста. Не нашёл — будет «Текст не найден».', `<button class="btn btn-soft sm" data-action="find-lyrics">${icon('lyrics')}Найти</button>`)}
         ${srow('Показывать текст справа', 'Выключите, если хотите просто слушать: плеер плавно переедет в центр. Тот же переключатель есть в самом плеере.', sw('showLyrics', s.showLyrics !== false))}
@@ -582,12 +583,15 @@ export function settingsView() {
 
       <h2 class="sg-title">Порядок в медиатеке</h2>
       <div class="settings">
+        ${srow('Пересканировать данные', 'Перечитать теги и найти исполнителей. Изменения появятся в списке для проверки; ручные правки сохранятся.', `<button class="btn btn-soft sm" data-action="rescan-library">Пересканировать</button>`)}
         ${srow('Песни без данных', 'Песни без артиста, обложки или текста. Плеер попробует найти всё сам.', `<a class="btn btn-soft sm" href="#/fix">${icon('sparkle')}Открыть</a>`)}
         ${srow('Дубликаты', 'Песни, которые есть в медиатеке дважды. Лишние копии можно удалить одной кнопкой.', `<a class="btn btn-soft sm" href="#/duplicates">${icon('copy')}Открыть</a>`)}
       </div>
 
       <h2 class="sg-title">Приложение</h2>
       <div class="settings">
+        ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
+        ${window.PuroDesktop?.checkUpdate ? srow('Обновления Windows', 'Версия __APP_VERSION__. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${isNative ? srow('Папка с музыкой', folderName() ? `Выбрана: ${esc(folderName())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${icon('folder')}${folderName() ? 'Сменить' : 'Выбрать'}</button>${folderName() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}

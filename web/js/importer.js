@@ -70,30 +70,27 @@ export async function buildTrack({ id, blob, name, lrc, addedAt, url: remoteUrl,
     };
 }
 let rescanning = false;
-export async function rescanMetadata() {
-    if (rescanning) return;
+export async function rescanMetadata(signal) {
+    if (rescanning) return [];
     rescanning = true;
-    let updated = 0, failed = 0;
-    toast('Перечитываю теги файлов…', 'info');
+    const candidates = [];
     try {
         const records = await allFiles();
         await pool(records || [], 3, async record => {
+            if (signal?.aborted) return;
             const track = state.tracks.get(record.id);
             if (!track) return;
             try {
                 const file = record.native ? new RemoteFile(track.url, record.size, record.name) : record.blob;
                 if (!file) return;
                 const meta = await readMeta(file, record.name);
-                const original = track._orig || track;
                 const tags = {};
                 for (const key of ['title', 'artist', 'album', 'albumArtist', 'year'])
-                    tags[key] = meta[key] || original[key] || '';
-                track._orig = tags;
-                updated++;
-            } catch { failed++; }
+                    if (meta[key]) tags[key] = meta[key];
+                candidates.push({ id: track.id, tags });
+            } catch { /* Недоступные файлы пропускаем, библиотеку не меняем. */ }
         });
-        touchLibrary();
-        toast(`Пересканировано: ${updated}${failed ? `. Ошибок: ${failed}` : ''}`, failed ? 'warn' : 'info');
+        return candidates;
     } finally { rescanning = false; }
 }
 export async function restoreLibrary() {

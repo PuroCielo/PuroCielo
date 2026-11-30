@@ -6,10 +6,15 @@ const { createHash } = require('node:crypto');
 const { separateVocals, forceAlign } = require('./lyrics-advanced.cjs');
 const { alignLyrics } = require('./lyrics-alignment.cjs');
 const MODEL_HASH = '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe';
-let active;
+let active, maintenance = false;
+async function whileIdle(fn) {
+  if (active || maintenance) throw new Error('Дождитесь завершения обработки или отмените её');
+  maintenance = true;
+  try { return await fn(); } finally { maintenance = false; }
+}
 function cancelAlignment() { active?.abort(); }
 async function alignLocal({ wav, text, duration, lines: existingLines }, { userData, resources, signal: externalSignal }) {
-  if (active) throw new Error('Другая песня уже синхронизируется');
+  if (active || maintenance) throw new Error('Другая песня уже синхронизируется');
   if (!(wav instanceof Uint8Array) || wav.length > 60 * 1024 * 1024 || wav.length < 44 || typeof text !== 'string' || text.length > 40000 || !Number.isFinite(duration) || duration <= 0 || duration > 900) throw new Error('Неподдерживаемый размер песни или текста');
   const controller = new AbortController();
   externalSignal?.throwIfAborted();
@@ -73,4 +78,4 @@ async function alignLocal({ wav, text, duration, lines: existingLines }, { userD
     active = null;
   }
 }
-module.exports = { alignLocal, cancelAlignment };
+module.exports = { alignLocal, cancelAlignment, whileIdle };

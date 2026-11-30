@@ -1,8 +1,10 @@
+import { reviewLibrary } from './library-review.js';
+import { showStorage, checkAppUpdate } from './maintenance.js';
 import { connectDesktop, disconnectDesktop, desktopConnected } from './lyrics-connection.js';
 import { toggleLocalAlignment } from './lyrics-align.js';
 import { DEFAULT_SETTINGS, addToPlaylist, createPlaylist, deletePlaylist, deleteSmart, derived, emit, flushSave, getTrack, hasAlbumCover, likedTracks, load, on, playlistTracks, renamePlaylist, save, saveSmart, setAlbumCover, setCovers, setSetting, setTagEdit, smartTracks, state, toggleLike, touchLibrary } from './state.js';
 import { P, addNext, addToQueue, audio, current, cycleRepeat, next, normInfo, playList, prev, seekBy, setSleep, setSpeed, setVolume, stop, toggle, toggleMute, toggleShuffle } from './player.js';
-import { filesFromDrop, importFiles, rescanMetadata, restoreLibrary, syncNativeLibrary } from './importer.js';
+import { filesFromDrop, importFiles, restoreLibrary, syncNativeLibrary } from './importer.js';
 import { forgetFile, isNative, onNativeFetch, pickFiles, pickFolder, rescan, setPlayback } from './native.js';
 import { closeNP, initPlayerUI, isNPOpen, openNP, setPane, toggleLyrics } from './nowplaying.js';
 import { albumView, artistView, avatarHTML, continueCard, duplicatesView, fixView, homeHidden, homeOrder, homeView, libraryView, likedView, lists, mixById, mixView, playlistView, profileView, searchResults, searchView, setSongSort, settingsView, sidebarPlaylists, smartView, statsView } from './views.js';
@@ -349,6 +351,7 @@ function doAction(el, e) {
         case 'add-folder':
             isNative ? pickFolder() : $('#dir-input').click();
             break;
+        case 'rescan-library': reviewLibrary(); break;
         case 'rescan':
             if (isNative) {
                 toast('Проверяю папку…', 'info', 1500);
@@ -422,6 +425,9 @@ function doAction(el, e) {
             setSetting('homeHidden', [...hid]);
             break;
         }
+        case 'storage-info': showStorage(); break;
+        case 'check-update': checkAppUpdate(); break;
+        case 'stop-desktop': disconnectDesktop(); break;
         case 'connect-desktop':
             if (desktopConnected()) disconnectDesktop();
             else connectDesktop().catch(error => toast(error.message, 'warn', 10000));
@@ -660,27 +666,7 @@ async function peekAll() {
 }
 const fixStep = label => { fixBusy = label; if (route().name === 'fix')
     render({ keepScroll: true }); };
-let libraryScanBusy = false;
-async function rescanLibrary() {
-    if (libraryScanBusy) return;
-    libraryScanBusy = true;
-    try {
-        await rescanMetadata();
-        if (navigator.onLine === false) return;
-        const tracks = derived().all.filter(track => !track.artist);
-        if (!tracks.length) return;
-        toast(`Ищу исполнителей: ${tracks.length}`, 'info');
-        let found = 0;
-        for (const track of tracks) {
-            const artist = await identifyArtist(track);
-            if (artist && state.tracks.has(track.id) && !getTrack(track.id).artist) {
-                setTagEdit(track.id, { ...state.tagEdits[track.id], artist });
-                found++;
-            }
-        }
-        toast(`Найдено исполнителей: ${found} из ${tracks.length}`, 'info');
-    } finally { libraryScanBusy = false; }
-}
+const rescanLibrary = reviewLibrary;
 async function fixAll() {
     if (fixBusy)
         return;
@@ -1203,7 +1189,7 @@ view.addEventListener('wheel', e => {
     r.classList.add('wheeling');
     const step = () => {
         const d = a.target - r.scrollLeft;
-        if (Math.abs(d) < 0.6) {
+        if (Math.abs(d) < 0.6 || document.hidden || state.settings.ecoMode || document.documentElement.classList.contains('window-hidden')) {
             r.scrollLeft = a.target;
             wheelAnim.delete(r);
             r.classList.remove('wheeling');
@@ -1270,3 +1256,5 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNa
 window.__puro = { state: state, P: P, audio: audio, importFiles: importFiles, derived: derived, normInfo: normInfo };
 
 on('alignment-connection', () => render({ keepScroll: true }));
+
+if (window.PuroDesktop?.checkUpdate) setTimeout(() => checkAppUpdate(true), 12000);

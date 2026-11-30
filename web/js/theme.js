@@ -26,7 +26,7 @@ export function applyTheme(t = state.theme, origin = null) {
         save();
         emit('theme');
     };
-    if (!origin || root.dataset.theme === theme || !state.settings.anim || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!origin || root.dataset.theme === theme || !state.settings.anim || state.settings.ecoMode || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         commit();
         return;
     }
@@ -94,8 +94,23 @@ export function applySettings() {
     r.dataset.lysize = s.lyricsSize;
     r.dataset.corners = s.corners;
     r.dataset.density = s.density;
-    r.classList.toggle('no-bg-anim', !s.bgAnim);
+    r.classList.toggle('eco-mode', !!s.ecoMode);
+    r.classList.toggle('no-bg-anim', !s.bgAnim || s.ecoMode);
     r.classList.toggle('no-bg-cover', !s.bgCover);
-    r.classList.toggle('no-anim', !s.anim);
-    if (!s.anim) cancelMotion();
+    r.classList.toggle('no-anim', !s.anim || s.ecoMode);
+    if (!s.anim || s.ecoMode) cancelMotion();
 }
+
+let nativeHidden = false;
+function syncVisibility() {
+    const hidden = document.hidden || nativeHidden;
+    document.documentElement.classList.toggle('window-hidden', hidden);
+    if (hidden) {
+        cancelMotion();
+        reveal?.transition?.skipTransition();
+        try { reveal?.animation?.finish(); } catch {}
+    }
+    document.dispatchEvent(new Event('puro-visibility'));
+}
+document.addEventListener('visibilitychange', syncVisibility);
+window.PuroDesktop?.onVisibility?.(visible => { nativeHidden = !visible; syncVisibility(); });

@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
     lyricsSize: 'm', // s | m | l
     lyTranslate: false, // перевод текста песни под строками
     autoLyrics: true, // искать тексты онлайн, если их нет в файле
+    ecoMode: false, // экономия ресурсов без изменения остальных настроек
     bgAnim: true, // плавающие «облака»
     splash: true, // заставка при запуске
     visualizer: true, // спектр в Now Playing

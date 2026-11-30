@@ -51,6 +51,6 @@ function startBridge({ run, port = PORT, origin = 'https://purocielo.github.io' 
   server.headersTimeout = 10000;
   server.on('close', () => { for (const job of jobs.values()) job.abort(); });
   const ready = new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server.address().port)); });
-  return { ready, close() { for (const job of jobs.values()) job.abort(); server.close(); server.closeAllConnections(); } };
+  return { ready, close() { for (const job of jobs.values()) job.abort(); return new Promise(resolve => { server.close(() => resolve()); server.closeAllConnections(); }); } };
 }
 module.exports = { startBridge, PORT };

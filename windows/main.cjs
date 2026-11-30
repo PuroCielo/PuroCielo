@@ -2,10 +2,12 @@ const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { fetchText } = require('./lyrics-fetch.cjs');
-const { cancelAlignment } = require('./lyrics-engine.cjs');
+const { cancelAlignment, whileIdle } = require('./lyrics-engine.cjs');
 const { startBridge } = require('./lyrics-bridge.cjs');
 const { runAlignment } = require('./lyrics-request.cjs');
-let bridge;
+const maintenance = require('./maintenance.cjs');
+let bridge, latestUpdate, updating = false;
+const safeResult = async fn => { try { return await fn(); } catch (error) { return { error: error.message }; } };
 const alignmentOptions = () => ({ userData: app.getPath('userData'), resources: process.resourcesPath });
 // Сохраняем профиль старой версии 1.7.0 (name: puro-cielo).
 app.setName('puro-cielo');
@@ -25,6 +27,25 @@ for (const [channel, refine] of [['align-lyrics', false], ['force-align', true]]
     catch (error) { return { error: error.message }; }
   });
 }
+ipcMain.handle('storage-info', event => trustedAlignment(event) ? safeResult(() => maintenance.storageInfo(app.getPath('userData'))) : { error: 'Недоступно' });
+ipcMain.handle('clear-cache', (event, category) => trustedAlignment(event) ? safeResult(() => whileIdle(async () => {
+  if (updating) throw new Error('Дождитесь завершения обновления');
+  await maintenance.clearCache(app.getPath('userData'), category); return { ok: true };
+})) : { error: 'Недоступно' });
+ipcMain.handle('check-update', event => trustedAlignment(event) ? safeResult(async () => {
+  latestUpdate = await maintenance.checkUpdate(app.getVersion());
+  return latestUpdate ? { version: latestUpdate.version, notes: latestUpdate.notes } : { current: true };
+}) : { error: 'Недоступно' });
+ipcMain.handle('install-update', event => trustedAlignment(event) ? safeResult(() => whileIdle(async () => {
+  if (updating || !latestUpdate) throw new Error('Сначала проверьте обновления');
+  updating = true;
+  try {
+    const installer = await maintenance.downloadUpdate(latestUpdate, app.getPath('userData'));
+    const error = await shell.openPath(installer);
+    if (error) throw new Error(error);
+    setTimeout(() => app.quit(), 1000); return { ok: true };
+  } finally { updating = false; }
+})) : { error: 'Недоступно' });
 ipcMain.handle('cancel-alignment', event => { if (trustedAlignment(event)) cancelAlignment(); });
 app.on('before-quit', () => { bridge?.close(); cancelAlignment(); });
 function create() {
@@ -34,6 +55,8 @@ function create() {
     icon: path.join(__dirname, 'renderer', 'icons', 'icon-512.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true,
       nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+  for (const event of ['minimize', 'hide']) win.on(event, () => win?.webContents.send('window-visibility', false));
+  for (const event of ['restore', 'show']) win.on(event, () => win?.webContents.send('window-visibility', true));
   win.webContents.setWindowOpenHandler(({ url }) => {
     // Разрешаем локальное окно мини-плеера, которое заполняется самим приложением.
     if (!url || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: {
