@@ -67,7 +67,8 @@ async function serviceRequest(url, options, onWait = () => {}, onRetry = () => {
 }
 export function audioLink(raw) {
     const text = String(raw || '').trim().replace(/[\u200B-\u200D\uFEFF]/g, '');
-    const links = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    const direct = /^https?:\/\/[^\s<>]+$/i.test(text);
+    const links = direct ? [text] : text.match(/https?:\/\/[^\s<>"']+/gi) || [];
     if (links.length > 1) throw new Error('Вставьте одну ссылку на трек или альбом.');
     let value = links[0] || text;
     // Share sheets include a title around the URL; bare copied domains are common too.

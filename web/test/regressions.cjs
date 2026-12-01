@@ -261,14 +261,14 @@ const server = http.createServer((req, res) => {
       const p = await ctx.newPage(); await p.goto(base + '/__fixture');
       const parsed = await p.evaluate(async () => {
         const { audioLink } = await import('/web/js/link-download.js');
-        const values = ['soundcloud.com/artist/song', 'Слушайте трек (https://on.soundcloud.com/test).', 'http://m.soundcloud.com/artist/song'];
+        const values = ['soundcloud.com/artist/song', 'Слушайте трек (https://on.soundcloud.com/test).', 'http://m.soundcloud.com/artist/song', "https://music.example/artist's-song.mp3", 'https://music.example/audio.mp3?source=https://example.com/song'];
         const urls = values.map(value => audioLink(value).href);
         let ambiguous = false, credentials = false;
         try { audioLink('https://soundcloud.com/a/b https://soundcloud.com/c/d'); } catch { ambiguous = true; }
         try { audioLink('https://user:pass@example.com/a.mp3'); } catch { credentials = true; }
         return { urls, ambiguous, credentials };
       });
-      assert.deepEqual(parsed, { urls: ['https://soundcloud.com/artist/song', 'https://on.soundcloud.com/test', 'https://soundcloud.com/artist/song'], ambiguous: true, credentials: true });
+      assert.deepEqual(parsed, { urls: ['https://soundcloud.com/artist/song', 'https://on.soundcloud.com/test', 'https://soundcloud.com/artist/song', "https://music.example/artist's-song.mp3", 'https://music.example/audio.mp3?source=https://example.com/song'], ambiguous: true, credentials: true });
       await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
       let requested;
       await ctx.route('https://purocielo-audio-service.pipeddahlia1.chatgpt.site/download', route => {
