@@ -27,6 +27,7 @@ const D = {
     "Слишком много загрузок. Подождите минуту.": "Too many downloads. Wait a minute.",
     "Не удалось получить аудио. Попробуйте позже.": "Could not get the audio. Try again later.",
 
+    "SoundCloud или прямая ссылка на аудио · до 100 МБ": "SoundCloud or direct audio link · up to 100 MB",
     "Загрузить по ссылке": "Import from link",
     "Скачать в медиатеку": "Download to library",
     "Отменить загрузку": "Cancel download",

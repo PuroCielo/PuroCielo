@@ -26,7 +26,9 @@ export async function reviewLibrary() {
     if (scanning) return;
     scanning = true;
     const controller = new AbortController();
-    const progress = openModal({ title: 'Пересканирование', html: '<p>Читаю теги и ищу исполнителей. До вашего выбора изменения не применяются.</p>', actions: [{ label: 'Отменить', onClick: () => controller.abort() }] });
+    const progress = openModal({ title: 'Пересканирование', html: '<p>Читаю теги и ищу исполнителей. До вашего выбора изменения не применяются.</p>', actions: [{ label: 'Отменить', onClick: () => controller.abort() }], onMount: modal => {
+        const close = modal.close; modal.close = () => { controller.abort(); close(); };
+    } });
     const valid = () => !controller.signal.aborted && !progress.el.inert && progress.el.isConnected;
     try {
         const records = new Map((await rescanMetadata(controller.signal)).map(r => [r.id, r.tags]));
