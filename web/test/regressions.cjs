@@ -257,6 +257,91 @@ const server = http.createServer((req, res) => {
       });
       assert.deepEqual(result, [{ t: 1.25, text: 'Hello world', words: [{ t: 1.25, text: 'Hello' }, { t: 2.5, text: 'world' }] }, { t: 4, text: 'Good morning' }]);
     });
+    await check('shared and bare audio links reach the download form; ambiguous links are rejected', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const parsed = await p.evaluate(async () => {
+        const { audioLink } = await import('/web/js/link-download.js');
+        const values = ['soundcloud.com/artist/song', 'Слушайте трек (https://on.soundcloud.com/test).', 'http://m.soundcloud.com/artist/song'];
+        const urls = values.map(value => audioLink(value).href);
+        let ambiguous = false, credentials = false;
+        try { audioLink('https://soundcloud.com/a/b https://soundcloud.com/c/d'); } catch { ambiguous = true; }
+        try { audioLink('https://user:pass@example.com/a.mp3'); } catch { credentials = true; }
+        return { urls, ambiguous, credentials };
+      });
+      assert.deepEqual(parsed, { urls: ['https://soundcloud.com/artist/song', 'https://on.soundcloud.com/test', 'https://soundcloud.com/artist/song'], ambiguous: true, credentials: true });
+      await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+      let requested;
+      await ctx.route('https://purocielo-audio-service.pipeddahlia1.chatgpt.site/download', route => {
+        requested = route.request().postDataJSON().url;
+        return route.fulfill({ status: 404, json: { error: 'Fixture received' }, headers: { 'access-control-allow-origin': '*' } });
+      });
+      await p.goto(base + '/app/'); const form = p.locator('#side-link-import form');
+      await form.locator('input').fill('Слушайте песню: https://soundcloud.com/artist/song'); await form.locator('[type=submit]').click();
+      await p.waitForFunction(() => document.querySelector('.link-import-status')?.textContent === 'Fixture received');
+      assert.equal(requested, 'https://soundcloud.com/artist/song');
+    });
+    await check('temporary gateway failures retry once; service failures stop album requests', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const result = await p.evaluate(async () => {
+        const { downloadAudio } = await import('/web/js/link-download.js');
+        let calls = 0, retries = 0;
+        window.fetch = async () => ++calls === 1 ? new Response('Bad gateway', { status: 502 }) : new Response(new Uint8Array([1,2]), { headers: { 'content-type': 'audio/mpeg' } });
+        const file = await downloadAudio('https://soundcloud.com/a/b', { onRetry: () => retries++ });
+        const recovered = { calls, retries, size: file.size };
+        window.fetch = async () => new Response('Forbidden', { status: 403 });
+        let blocked; try { await downloadAudio('https://soundcloud.com/a/b'); } catch (e) { blocked = e.code; }
+        return { recovered, blocked };
+      });
+      assert.deepEqual(result, { recovered: { calls: 2, retries: 1, size: 2 }, blocked: 'DOWNLOAD_BLOCKED' });
+      await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+      let calls = 0;
+      await ctx.route('https://purocielo-audio-service.pipeddahlia1.chatgpt.site/**', route => {
+        const headers = { 'access-control-allow-origin': '*' };
+        if (new URL(route.request().url()).pathname === '/resolve') return route.fulfill({ json: { kind: 'album', tracks: [1,2,3].map(i => ({url:'https://soundcloud.com/a/'+i})) }, headers });
+        calls++; return route.fulfill({ status: 503, body: 'Unavailable', headers });
+      });
+      await p.goto(base + '/app/'); const form = p.locator('#side-link-import form');
+      await form.locator('input').fill('https://soundcloud.com/a/sets/album'); await form.locator('[type=submit]').click();
+      await p.waitForFunction(() => document.querySelector('.link-import-status')?.textContent.includes('временно недоступен'));
+      assert.equal(calls, 2); assert.equal(await form.getAttribute('aria-busy'), 'false');
+    });
+    await check('closing metadata rescan cancels queued file reads without changing the library', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const result = await p.evaluate(async () => {
+        document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>');
+        const { state } = await import('/web/js/state.js');
+        const { putFileChecked } = await import('/web/js/db.js');
+        const { reviewLibrary } = await import('/web/js/library-review.js');
+        for (let i = 0; i < 8; i++) {
+          const id = 'cancel-scan-' + i;
+          state.tracks.set(id, { id, title: 'Title', artist: 'Artist' });
+          await putFileChecked({ id, name: id + '.mp3', blob: new Blob([new Uint8Array(1024)]) });
+        }
+        const original = Blob.prototype.arrayBuffer; let reads = 0;
+        Blob.prototype.arrayBuffer = function() { reads++; return original.call(this); };
+        try {
+          const pending = reviewLibrary(); document.querySelector('[data-close]').click(); await pending;
+          return { reads, count: state.tracks.size, edits: Object.keys(state.tagEdits).length };
+        } finally { Blob.prototype.arrayBuffer = original; }
+      });
+      assert.deepEqual(result, { reads: 0, count: 8, edits: 0 });
+    });
+    await check('streaming audio duration is measured before importing instead of rejecting Infinity', async ctx => {
+      const p = await ctx.newPage(); await p.goto(base + '/__fixture');
+      const result = await p.evaluate(async () => {
+        class StreamingAudio {
+          duration = Infinity;
+          set src(value) { queueMicrotask(() => this.onloadedmetadata?.()); }
+          set currentTime(value) { queueMicrotask(() => { this.duration = 12; this.ondurationchange?.(); }); }
+          removeAttribute() {} load() {}
+        }
+        window.Audio = StreamingAudio;
+        const { buildTrack } = await import('/web/js/importer.js');
+        const track = await buildTrack({ id: 'stream', name: 'stream.webm', blob: new Blob(['fixture']) });
+        URL.revokeObjectURL(track.url); return track.duration;
+      });
+      assert.equal(result, 12);
+    });
     await check('SoundCloud transport retries connection and stream failures without partial audio', async ctx=>{
       const p=await ctx.newPage();await p.goto(base+'/__fixture');
       const result=await p.evaluate(async()=>{

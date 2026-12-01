@@ -30,7 +30,7 @@ async function withConnectionRetry(task, { signal, onRetry = () => {} } = {}) {
         }
     }
 }
-async function serviceRequest(url, options, onWait = () => {}) {
+async function serviceRequest(url, options, onWait = () => {}, onRetry = () => {}) {
     for (let attempt = 0; attempt < 2; attempt++) {
         const response = await fetch(url, options);
         if (response.ok) return response;
@@ -51,17 +51,38 @@ async function serviceRequest(url, options, onWait = () => {}) {
             });
             continue;
         }
+        if ([502, 503, 504].includes(response.status) && !attempt && (!raw || seconds <= 60)) {
+            onRetry(); await waitForRetry(raw ? seconds * 1000 : 1000, options.signal); continue;
+        }
         const error = new Error(response.status === 429
             ? `SoundCloud ограничил запросы. Повторите загрузку через ${Math.max(1, Math.ceil(seconds / 60))} мин.`
             : typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Сервис SoundCloud временно недоступен. Попробуйте позже.');
         error.status = response.status;
+        if ([401, 403].includes(response.status) && !data?.error) {
+            error.code = 'DOWNLOAD_BLOCKED';
+            error.message = `Сервис загрузки заблокировал соединение (HTTP ${response.status}). Попробуйте открыть плеер в обычном браузере или проверить доступ к сервису в другой сети.`;
+        } else if ([500, 502, 503, 504].includes(response.status)) error.code = 'DOWNLOAD_SERVICE';
         throw error;
     }
 }
 export function audioLink(raw) {
+    const text = String(raw || '').trim().replace(/[\u200B-\u200D\uFEFF]/g, '');
+    const links = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    if (links.length > 1) throw new Error('Вставьте одну ссылку на трек или альбом.');
+    let value = links[0] || text;
+    // Share sheets include a title around the URL; bare copied domains are common too.
+    if (links.length && value !== text) {
+        value = value.replace(/[.,!;]+$/, '');
+        while (value.endsWith(')') && (value.match(/\)/g) || []).length > (value.match(/\(/g) || []).length) value = value.slice(0, -1);
+    }
+    if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(value)) value = 'https://' + value;
     let url;
-    try { url = new URL(raw.trim()); } catch { throw new Error('Введите полную ссылку, начиная с https://'); }
+    try { url = new URL(value); } catch { throw new Error('Вставьте ссылку на SoundCloud или прямую ссылку на аудиофайл.'); }
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Нужна ссылка HTTP или HTTPS без логина и пароля.');
+    if (isSoundCloudLink(url)) {
+        url.protocol = 'https:';
+        if (['www.soundcloud.com', 'm.soundcloud.com'].includes(url.hostname)) url.hostname = 'soundcloud.com';
+    }
     url.hash = '';
     return url;
 }
@@ -81,7 +102,7 @@ export async function downloadAudio(raw, options = {}) {
     if (!isSoundCloudLink(audioLink(raw))) return downloadOnce(raw, options);
     return withConnectionRetry(() => downloadOnce(raw, options), { ...options, onRetry: () => { options.onProgress?.(0, 0); options.onArtworkURL?.(null); options.onRetry?.(); } });
 }
-async function downloadOnce(raw, { signal, onProgress = () => {}, onArtworkURL = () => {}, onWait } = {}) {
+async function downloadOnce(raw, { signal, onProgress = () => {}, onArtworkURL = () => {}, onWait, onRetry } = {}) {
     const url = audioLink(raw);
     const soundcloud = isSoundCloudLink(url);
     // A simple CORS POST avoids an unnecessary preflight; the server still
@@ -89,7 +110,7 @@ async function downloadOnce(raw, { signal, onProgress = () => {}, onArtworkURL =
     const options = { signal, credentials: 'omit', referrerPolicy: 'no-referrer',
         ...(soundcloud ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) } : {}),
     };
-    const response = soundcloud ? await serviceRequest(SOUNDCLOUD_SERVICE, options, onWait) : await fetch(url.href, options);
+    const response = soundcloud ? await serviceRequest(SOUNDCLOUD_SERVICE, options, onWait, onRetry) : await fetch(url.href, options);
     if (!response.ok) { await response.body?.cancel(); throw new Error('Сайт не отдал файл. Проверьте ссылку и доступ к нему.'); }
     if (soundcloud) onArtworkURL(artworkEndpoint(response.headers.get('X-Puro-Artwork')));
     const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -174,11 +195,11 @@ export async function downloadArtwork(raw, { signal } = {}) {
 export async function resolveAudioLink(raw, options = {}) {
     return withConnectionRetry(() => resolveOnce(raw, options), options);
 }
-async function resolveOnce(raw, { signal, onWait } = {}) {
+async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
     const url = audioLink(raw);
     const collection = url.pathname.includes('/sets/') || ['on.soundcloud.com', 'snd.sc', 'soundcloud.app.goo.gl'].includes(url.hostname);
     if (!isSoundCloudLink(url) || !collection) return { kind: 'track', url: url.href };
-    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait);
+    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait, onRetry);
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Не удалось получить альбом SoundCloud.');
     const publicTrack = raw => {

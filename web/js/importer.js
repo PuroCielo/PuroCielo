@@ -12,12 +12,17 @@ function getDuration(url) {
     return new Promise(res => {
         const a = new Audio();
         a.preload = 'metadata';
-        let done = false;
+        let done = false, timer;
         const fin = v => { if (done)
-            return; done = true; a.removeAttribute('src'); a.load(); res(v); };
-        a.onloadedmetadata = () => fin(isFinite(a.duration) ? a.duration : 0);
+            return; done = true; clearTimeout(timer); a.onloadedmetadata = a.ondurationchange = a.onerror = null; a.removeAttribute('src'); a.load(); res(v); };
+        const measured = () => { if (Number.isFinite(a.duration) && a.duration > 0) fin(a.duration); };
+        a.ondurationchange = measured;
+        a.onloadedmetadata = () => {
+            if (Number.isFinite(a.duration) && a.duration > 0) return fin(a.duration);
+            try { a.currentTime = 1e100; } catch { fin(0); }
+        };
         a.onerror = () => fin(0);
-        setTimeout(() => fin(0), 8000);
+        timer = setTimeout(() => fin(0), 8000);
         a.src = url;
     });
 }

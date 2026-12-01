@@ -3441,6 +3441,7 @@ const D = {
     "Сервис занят. Попробуйте позже.": "The service is busy. Try again later.",
     "Слишком много загрузок. Подождите минуту.": "Too many downloads. Wait a minute.",
     "Не удалось получить аудио. Попробуйте позже.": "Could not get the audio. Try again later.",
+    "SoundCloud или прямая ссылка на аудио · до 100 МБ": "SoundCloud or direct audio link · up to 100 MB",
     "Загрузить по ссылке": "Import from link",
     "Скачать в медиатеку": "Download to library",
     "Отменить загрузку": "Cancel download",
@@ -3875,18 +3876,32 @@ function getDuration(url) {
     return new Promise(res => {
         const a = new Audio();
         a.preload = 'metadata';
-        let done = false;
+        let done = false, timer;
         const fin = v => {
             if (done)
                 return;
             done = true;
+            clearTimeout(timer);
+            a.onloadedmetadata = a.ondurationchange = a.onerror = null;
             a.removeAttribute('src');
             a.load();
             res(v);
         };
-        a.onloadedmetadata = () => fin(isFinite(a.duration) ? a.duration : 0);
+        const measured = () => { if (Number.isFinite(a.duration) && a.duration > 0)
+            fin(a.duration); };
+        a.ondurationchange = measured;
+        a.onloadedmetadata = () => {
+            if (Number.isFinite(a.duration) && a.duration > 0)
+                return fin(a.duration);
+            try {
+                a.currentTime = 1e100;
+            }
+            catch {
+                fin(0);
+            }
+        };
         a.onerror = () => fin(0);
-        setTimeout(() => fin(0), 8000);
+        timer = setTimeout(() => fin(0), 8000);
         a.src = url;
     });
 }
@@ -4425,7 +4440,10 @@ async function reviewLibrary() {
         return;
     scanning = true;
     const controller = new AbortController();
-    const progress = (0, ui_js_1.openModal)({ title: 'Пересканирование', html: '<p>Читаю теги и ищу исполнителей. До вашего выбора изменения не применяются.</p>', actions: [{ label: 'Отменить', onClick: () => controller.abort() }] });
+    const progress = (0, ui_js_1.openModal)({ title: 'Пересканирование', html: '<p>Читаю теги и ищу исполнителей. До вашего выбора изменения не применяются.</p>', actions: [{ label: 'Отменить', onClick: () => controller.abort() }], onMount: modal => {
+            const close = modal.close;
+            modal.close = () => { controller.abort(); close(); };
+        } });
     const valid = () => !controller.signal.aborted && !progress.el.inert && progress.el.isConnected;
     try {
         const records = new Map((await (0, importer_js_1.rescanMetadata)(controller.signal)).map(r => [r.id, r.tags]));
@@ -4517,7 +4535,7 @@ async function withConnectionRetry(task, { signal, onRetry = () => { } } = {}) {
         }
     }
 }
-async function serviceRequest(url, options, onWait = () => { }) {
+async function serviceRequest(url, options, onWait = () => { }, onRetry = () => { }) {
     for (let attempt = 0; attempt < 2; attempt++) {
         const response = await fetch(url, options);
         if (response.ok)
@@ -4548,23 +4566,52 @@ async function serviceRequest(url, options, onWait = () => { }) {
             });
             continue;
         }
+        if ([502, 503, 504].includes(response.status) && !attempt && (!raw || seconds <= 60)) {
+            onRetry();
+            await waitForRetry(raw ? seconds * 1000 : 1000, options.signal);
+            continue;
+        }
         const error = new Error(response.status === 429
             ? `SoundCloud ограничил запросы. Повторите загрузку через ${Math.max(1, Math.ceil(seconds / 60))} мин.`
             : typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Сервис SoundCloud временно недоступен. Попробуйте позже.');
         error.status = response.status;
+        if ([401, 403].includes(response.status) && !data?.error) {
+            error.code = 'DOWNLOAD_BLOCKED';
+            error.message = `Сервис загрузки заблокировал соединение (HTTP ${response.status}). Попробуйте открыть плеер в обычном браузере или проверить доступ к сервису в другой сети.`;
+        }
+        else if ([500, 502, 503, 504].includes(response.status))
+            error.code = 'DOWNLOAD_SERVICE';
         throw error;
     }
 }
 function audioLink(raw) {
+    const text = String(raw || '').trim().replace(/[\u200B-\u200D\uFEFF]/g, '');
+    const links = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    if (links.length > 1)
+        throw new Error('Вставьте одну ссылку на трек или альбом.');
+    let value = links[0] || text;
+    // Share sheets include a title around the URL; bare copied domains are common too.
+    if (links.length && value !== text) {
+        value = value.replace(/[.,!;]+$/, '');
+        while (value.endsWith(')') && (value.match(/\)/g) || []).length > (value.match(/\(/g) || []).length)
+            value = value.slice(0, -1);
+    }
+    if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(value))
+        value = 'https://' + value;
     let url;
     try {
-        url = new URL(raw.trim());
+        url = new URL(value);
     }
     catch {
-        throw new Error('Введите полную ссылку, начиная с https://');
+        throw new Error('Вставьте ссылку на SoundCloud или прямую ссылку на аудиофайл.');
     }
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
         throw new Error('Нужна ссылка HTTP или HTTPS без логина и пароля.');
+    if ((0, exports.isSoundCloudLink)(url)) {
+        url.protocol = 'https:';
+        if (['www.soundcloud.com', 'm.soundcloud.com'].includes(url.hostname))
+            url.hostname = 'soundcloud.com';
+    }
     url.hash = '';
     return url;
 }
@@ -4589,7 +4636,7 @@ async function downloadAudio(raw, options = {}) {
         return downloadOnce(raw, options);
     return withConnectionRetry(() => downloadOnce(raw, options), { ...options, onRetry: () => { options.onProgress?.(0, 0); options.onArtworkURL?.(null); options.onRetry?.(); } });
 }
-async function downloadOnce(raw, { signal, onProgress = () => { }, onArtworkURL = () => { }, onWait } = {}) {
+async function downloadOnce(raw, { signal, onProgress = () => { }, onArtworkURL = () => { }, onWait, onRetry } = {}) {
     const url = audioLink(raw);
     const soundcloud = (0, exports.isSoundCloudLink)(url);
     // A simple CORS POST avoids an unnecessary preflight; the server still
@@ -4597,7 +4644,7 @@ async function downloadOnce(raw, { signal, onProgress = () => { }, onArtworkURL 
     const options = { signal, credentials: 'omit', referrerPolicy: 'no-referrer',
         ...(soundcloud ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) } : {}),
     };
-    const response = soundcloud ? await serviceRequest(SOUNDCLOUD_SERVICE, options, onWait) : await fetch(url.href, options);
+    const response = soundcloud ? await serviceRequest(SOUNDCLOUD_SERVICE, options, onWait, onRetry) : await fetch(url.href, options);
     if (!response.ok) {
         await response.body?.cancel();
         throw new Error('Сайт не отдал файл. Проверьте ссылку и доступ к нему.');
@@ -4724,12 +4771,12 @@ async function downloadArtwork(raw, { signal } = {}) {
 async function resolveAudioLink(raw, options = {}) {
     return withConnectionRetry(() => resolveOnce(raw, options), options);
 }
-async function resolveOnce(raw, { signal, onWait } = {}) {
+async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
     const url = audioLink(raw);
     const collection = url.pathname.includes('/sets/') || ['on.soundcloud.com', 'snd.sc', 'soundcloud.app.goo.gl'].includes(url.hostname);
     if (!(0, exports.isSoundCloudLink)(url) || !collection)
         return { kind: 'track', url: url.href };
-    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait);
+    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait, onRetry);
     const data = await response.json();
     if (!response.ok)
         throw new Error(typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Не удалось получить альбом SoundCloud.');
@@ -4762,7 +4809,7 @@ let modal = null, formNumber = 0;
 const forms = () => [...document.querySelectorAll('.link-import')];
 function markup() {
     const id = 'audio-link-' + (++formNumber);
-    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">Трек или альбом SoundCloud · до 100 МБ на трек</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p></form>`;
+    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p></form>`;
 }
 function paint() {
     for (const form of forms()) {
@@ -4868,7 +4915,7 @@ function bind(form) {
                         message = result.added ? 'Трек добавлен. Обложка временно недоступна.' : 'Трек уже есть. Обложка временно недоступна.';
                 }
                 catch (e) {
-                    if (!album || controller.signal.aborted || e.status === 429 || e.code === 'DOWNLOAD_NETWORK' || phase === 'saving' || albumBytes > 1024 * 1024 * 1024)
+                    if (!album || controller.signal.aborted || e.status === 429 || ['DOWNLOAD_NETWORK', 'DOWNLOAD_SERVICE', 'DOWNLOAD_BLOCKED'].includes(e.code) || phase === 'saving' || albumBytes > 1024 * 1024 * 1024)
                         throw e;
                     failed++;
                 }
@@ -5909,7 +5956,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.16.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.16.1/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -6654,7 +6701,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.16.0. Профиль и музыка сохранятся. После скачивания откроется установщик, а плеер закроется.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.16.1. Профиль и музыка сохранятся. После скачивания откроется установщик, а плеер закроется.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -11340,7 +11387,7 @@ function settingsView() {
       <h2 class="sg-title">Приложение</h2>
       <div class="settings">
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${window.PuroDesktop?.checkUpdate ? srow('Обновления Windows', 'Версия 1.16.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${window.PuroDesktop?.checkUpdate ? srow('Обновления Windows', 'Версия 1.16.1. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
