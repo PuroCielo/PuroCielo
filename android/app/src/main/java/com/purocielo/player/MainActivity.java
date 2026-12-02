@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     static MainActivity instance;
 
     WebView web;
+    AppUpdates updates;
     SharedPreferences prefs;
     ValueCallback<Uri[]> fileChooserCallback;
     final Handler ui = new Handler(Looper.getMainLooper());
@@ -54,6 +55,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         instance = this;
+        updates = new AppUpdates(this);
         prefs = getSharedPreferences("puro", MODE_PRIVATE);
         Window w = getWindow();
         w.setStatusBarColor(0xFF111113); w.setNavigationBarColor(0xFF111113);
@@ -235,7 +237,13 @@ public class MainActivity extends Activity {
         int j = n.lastIndexOf('/'); return j >= 0 ? n.substring(j + 1) : (n.isEmpty() ? "Память устройства" : n);
     }
 
+    void updateReply(String id, JSONObject result) {
+        if (id == null || !id.matches("u[0-9]+")) return;
+        ui.post(() -> { if (!isDestroyed()) web.evaluateJavascript("window.__puroUpdateReply && window.__puroUpdateReply(" + JSONObject.quote(id) + "," + result.toString() + ")", null); });
+    }
     class Bridge {
+        @JavascriptInterface public void checkUpdate(String id) { updates.check(value -> updateReply(id, value)); }
+        @JavascriptInterface public void installUpdate(String id) { updates.install(value -> updateReply(id, value)); }
         @JavascriptInterface public void pickFolder() {
             ui.post(() -> {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);

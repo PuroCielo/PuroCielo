@@ -60,6 +60,15 @@ async function request(route, payload) {
     if (active) throw new Error('Другая песня уже синхронизируется');
     const job = { id: crypto.randomUUID(), token, controller: new AbortController() };
     active = job;
+    let polling = false;
+    const timer = setInterval(async () => {
+        if (polling || active !== job) return;
+        polling = true;
+        try {
+            const r = await fetch(endpoint + '/progress', { headers: { Authorization: 'Bearer ' + job.token, 'X-Puro-Job': job.id }, credentials: 'omit', signal: AbortSignal.any([job.controller.signal, AbortSignal.timeout(3000)]) });
+            if (r.ok && active === job) emit('alignment-progress', await r.json());
+        } catch {} finally { polling = false; }
+    }, 1000);
     try {
         const { wav, ...metadata } = payload;
         const json = new TextEncoder().encode(JSON.stringify(metadata));
@@ -74,7 +83,7 @@ async function request(route, payload) {
         token = ''; changed();
         toast('Соединение с Windows-приложением потеряно. Подключитесь снова в настройках.', 'warn', 7000);
         throw new Error('Соединение с Windows-приложением потеряно. Откройте приложение и подключитесь снова в настройках.');
-    } finally { if (active === job) active = null; }
+    } finally { clearInterval(timer); if (active === job) active = null; }
 }
 const remote = { alignLyrics: payload => request('/align', payload), forceAlign: payload => request('/refine', payload), cancelAlignment: cancel };
 export const alignmentAPI = () => window.PuroDesktop?.alignLyrics ? window.PuroDesktop : token ? remote : null;

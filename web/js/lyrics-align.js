@@ -1,3 +1,5 @@
+import { audioTime } from './lyrics-timing.js';
+import { recordDiagnostic } from './diagnostics.js';
 import { alignmentAPI } from './lyrics-connection.js';
 import { rawLyrics, setManualLyrics } from './lyrics-auto.js';
 import { current } from './player.js';
@@ -7,6 +9,17 @@ import { toast } from './ui.js';
 let enabled = localStorage.getItem('puro-local-alignment') === '1';
 let busy = false, generation = 0;
 const attempted = new WeakMap();
+let progress = '', progressTrack = null;
+export const alignmentProgress = track => busy && track === progressTrack ? progress : '';
+function updateProgress(data) {
+    if (!busy) return;
+    const labels = { prepare:'Подготовка аудио', model:'Загрузка модели распознавания', vocals:'Отделение вокала (первый запуск включает подготовку модели)', recognize:'Распознавание слов', refine:'Уточнение таймкодов (первая загрузка модели может занять время)' };
+    if (!labels[data?.stage]) return;
+    progress = labels[data.stage] + (Number.isFinite(data.percent) ? ` · ${Math.max(0, Math.min(100, data.percent))}%` : '…');
+    emit('alignment-progress-ui', progressTrack);
+}
+on('alignment-progress', updateProgress);
+window.PuroDesktop?.onAlignmentProgress?.(updateProgress);
 export const canAlignLocally = () => !!alignmentAPI()?.alignLyrics;
 export const localAlignmentBusy = () => busy;
 export function cancelLocalAlignment() {
@@ -49,7 +62,7 @@ async function wavFor(track, valid) {
 async function processCurrent() {
     const track = current(), lyrics = track?.lyrics;
     if (!canAlignLocally() || !enabled || busy || lyrics?.type !== 'plain' || lyrics.source !== 'genius' || attempted.get(track) === lyrics.text) return;
-    busy = true;
+    busy = true; progressTrack = track; progress = 'Подготовка аудио…';
     emit('alignment-state');
     attempted.set(track, lyrics.text);
     const revision = track._lyRevision || 0, token = generation;
@@ -73,7 +86,7 @@ async function processCurrent() {
         track.lyrics = { type: 'synced', lines, source: 'genius', ref: lyrics.ref, originalText: lyrics.text, alignment: 'whisper-base-local' };
         emit('lyrics', track);
         toast('Текст синхронизирован', 'info');
-    } catch (error) { if (valid()) toast(error.message || 'Не удалось синхронизировать текст', 'warn', 6000); }
+    } catch (error) { recordDiagnostic('alignment-failed'); if (valid()) toast(error.message || 'Не удалось синхронизировать текст', 'warn', 6000); }
     finally { busy = false; emit('alignment-state'); processCurrent(); }
 }
 on('lyrics', processCurrent);
@@ -87,7 +100,7 @@ on('alignment-connection', () => {
 export async function refineCurrentLyrics() {
     const track = current(), lyrics = track?.lyrics;
     if (!alignmentAPI()?.forceAlign || busy || lyrics?.type !== 'synced') return;
-    busy = true;
+    busy = true; progressTrack = track; progress = 'Подготовка аудио…';
     emit('alignment-state');
     const token = generation, revision = track._lyRevision || 0;
     const valid = () => generation === token && state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
@@ -95,7 +108,8 @@ export async function refineCurrentLyrics() {
         toast('Проверяю таймкоды по вокалу на CPU…', 'info', 7000);
         const audio = await wavFor(track, valid);
         if (!audio || !valid()) return;
-        const result = await alignmentAPI().forceAlign({ ...audio, lines: lyrics.lines });
+        const adjusted = lyrics.lines.map(line => ({ ...line, t: Math.max(0, audioTime(track, line.t)), ...(line.words ? {words: line.words.map(word => ({...word, t: Math.max(0, audioTime(track, word.t)), ...(Number.isFinite(word.b) ? {b: audioTime(track, word.b)} : {})}))} : {}) }));
+        const result = await alignmentAPI().forceAlign({ ...audio, lines: adjusted });
         if (!valid()) return;
         if (result.error) throw new Error(result.error);
         if (!Array.isArray(result.lines) || result.lines.length !== lyrics.lines.length) throw new Error('Некорректный результат уточнения');
@@ -107,6 +121,6 @@ export async function refineCurrentLyrics() {
             await setManualLyrics(track, rawLyrics({ lyrics: { ...lyrics, lines: result.lines } }));
         }
         toast(changed ? 'Таймкоды уточнены' : 'Более уверенные таймкоды не найдены', 'info');
-    } catch (error) { if (valid()) toast(error.message || 'Уточнение недоступно', 'warn', 6000); }
+    } catch (error) { recordDiagnostic('alignment-failed'); if (valid()) toast(error.message || 'Уточнение недоступно', 'warn', 6000); }
     finally { busy = false; emit('alignment-state'); processCurrent(); }
 }

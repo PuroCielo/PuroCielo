@@ -25,23 +25,33 @@ export async function showStorage() {
     });
     try { await refresh(); } catch (error) { body.textContent = error.message || 'Не удалось прочитать размер данных'; }
 }
+const updatePending = new Map(); let updateSeq = 0;
+window.__puroUpdateReply = (id, value) => { const resolve = updatePending.get(id); if (resolve) { updatePending.delete(id); resolve(value); } };
+const nativeUpdate = method => new Promise(resolve => {
+    const id = 'u' + (++updateSeq);
+    const timer = setTimeout(() => { updatePending.delete(id); resolve({error:'Нет ответа от службы обновлений. Попробуйте позже.'}); }, method === 'installUpdate' ? 20 * 60 * 1000 : 60000);
+    updatePending.set(id, value => { clearTimeout(timer); resolve(value); });
+    try { window.PuroNative[method](id); } catch { clearTimeout(timer); updatePending.delete(id); resolve({error:'Обновление недоступно'}); }
+});
+const updateAPI = () => window.PuroDesktop?.checkUpdate ? window.PuroDesktop : window.PuroNative?.checkUpdate ? { checkUpdate: () => nativeUpdate('checkUpdate'), installUpdate: () => nativeUpdate('installUpdate') } : null;
 let checking = false;
 export async function checkAppUpdate(silent = false) {
-    if (!window.PuroDesktop?.checkUpdate || checking) return;
+    const api = updateAPI();
+    if (!api || checking) return;
     checking = true;
     try {
         if (!silent) toast('Проверяю обновления…', 'info');
-        const result = await window.PuroDesktop.checkUpdate();
+        const result = await api.checkUpdate();
         if (result.error) throw new Error(result.error);
         if (result.current) { if (!silent) toast('Установлена последняя версия', 'info'); return; }
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version) return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        openModal({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: __APP_VERSION__. Профиль и музыка сохранятся. После скачивания откроется установщик, а плеер закроется.</p><p style="white-space:pre-wrap">${esc(result.notes)}</p>`, actions: [
+        openModal({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: __APP_VERSION__. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${esc(result.notes)}</p>`, actions: [
             { label: 'Позже' },
             { label: 'Скачать и установить', primary: true, keep: true, onClick: async modal => {
                 const button = modal.el.querySelector('[data-act="1"]'); if (button.disabled) return;
                 button.disabled = true; button.textContent = 'Скачивание и проверка…';
-                try { const reply = await window.PuroDesktop.installUpdate(); if (reply.error) throw new Error(reply.error); modal.close(); }
+                try { const reply = await api.installUpdate(); if (reply.error) throw new Error(reply.error); modal.close(); }
                 catch (error) { button.disabled = false; button.textContent = 'Повторить'; toast(error.message, 'warn', 8000); }
             } },
         ] });

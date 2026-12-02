@@ -1,4 +1,7 @@
 import { reviewLibrary } from './library-review.js';
+import { restorePlayback } from './player.js';
+import { showDiagnostics, playbackFailure, initDiagnostics } from './diagnostics.js';
+import { openBatchTags } from './batch-tags.js';
 import { showStorage, checkAppUpdate } from './maintenance.js';
 import { connectDesktop, disconnectDesktop, desktopConnected } from './lyrics-connection.js';
 import { toggleLocalAlignment } from './lyrics-align.js';
@@ -425,6 +428,8 @@ function doAction(el, e) {
             setSetting('homeHidden', [...hid]);
             break;
         }
+        case 'diagnostics': showDiagnostics(); break;
+        case 'batch-tags': openBatchTags(); break;
         case 'storage-info': showStorage(); break;
         case 'check-update': checkAppUpdate(); break;
         case 'stop-desktop': disconnectDesktop(); break;
@@ -1078,7 +1083,7 @@ on('settings', k => {
 });
 on('sleep', () => { if (['profile', 'settings'].includes(route().name))
     render({ keepScroll: true }); });
-on('error', t => toast(`Не удалось воспроизвести «${t?.title || 'трек'}». Возможно, формат не поддерживается.`, 'warn', 4500));
+on('error', t => toast(playbackFailure(t, audio.error?.code), 'warn', 6500));
 // ================= «назад»: Esc, Alt+←, кнопка мыши «назад», свайп от левого края =================
 const navStack = [location.hash || '#/home'], scrollMem = new Map();
 let lastHash = navStack[0];
@@ -1225,13 +1230,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden)
     runSplash();
     render();
     const n = await restoreLibrary();
+    if (restorePlayback()) toast('Очередь и позиция восстановлены. Нажмите ▶, чтобы продолжить.', 'info', 6000);
+    initDiagnostics();
     if (n)
         toast(`Библиотека восстановлена: ${n}`, 'info', 2000);
     if (isNative)
         rescan();
 })();
 // Android: оболочка присылает список файлов выбранной папки; «назад» и фоновое воспроизведение
-window.__puroNative = { onFetch: onNativeFetch, onScan: scan => syncNativeLibrary(scan).then(() => { if (['profile', 'settings'].includes(route().name))
+window.__puroNative = { onFetch: onNativeFetch, onScan: scan => syncNativeLibrary(scan).then(() => { restorePlayback(); if (['profile', 'settings'].includes(route().name))
         render({ keepScroll: true }); }) };
 window.__puroBack = () => goBack();
 // команды из уведомления / наушников (Android)
@@ -1257,4 +1264,13 @@ window.__puro = { state: state, P: P, audio: audio, importFiles: importFiles, de
 
 on('alignment-connection', () => render({ keepScroll: true }));
 
-if (window.PuroDesktop?.checkUpdate) setTimeout(() => checkAppUpdate(true), 12000);
+if (window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) {
+    let lastUpdateCheck = Date.now();
+    setTimeout(() => checkAppUpdate(true), 12000);
+    setInterval(() => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) { lastUpdateCheck = Date.now(); checkAppUpdate(true); } }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) { lastUpdateCheck = Date.now(); checkAppUpdate(true); } });
+}
+
+on('availability', () => render({ keepScroll: true }));
+
+audio.addEventListener('playing', () => { const t=current(); if (t?._unavailable) { delete t._unavailable; emit('availability'); } });

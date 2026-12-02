@@ -1018,3 +1018,17 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .review-row { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .review-row input { flex: 0 0 auto; }
 .review-row small { display: block; margin-top: 5px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Dialog contents must not enlarge the grid track beyond a narrow screen. */
+.modal-wrap { grid-template-columns: minmax(0, 1fr); }
+.modal { min-width: 0; max-width: 100%; }
+.modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.modal-head [data-close] { flex-shrink: 0; }
+.modal-foot { flex-wrap: wrap; }
+.sm-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sm-field, .review-row > span { min-width: 0; overflow-wrap: anywhere; }
+.modal-body select.input { width: 100%; }
+.track-availability { color: var(--text-2); font-size: .85em; }
+@media (max-width: 560px) { .sm-form { grid-template-columns: minmax(0, 1fr); } }
+
+.modal-body textarea.input:not(.ly-area) { height: auto; min-height: 100px; padding: 12px 14px; resize: vertical; }

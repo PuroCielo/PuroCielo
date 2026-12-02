@@ -1,4 +1,5 @@
-import { canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
+import { loadTiming, lyricTime, audioTime, openLyricsTiming } from './lyrics-timing.js';
+import { alignmentProgress, canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
 import { cachedTranslation, canTranslate, loadTranslation } from './translate.js';
 import { P, audio, clearUpcoming, current, cycleRepeat, getAnalyser, isPlaying, next, playTrackInQueue, prev, removeFromQueue, seek, setVolume, toggle, toggleMute, toggleShuffle } from './player.js';
 import { derived, emit, getTrack, hasOwnCover, on, save, setTrackCover, state, toggleLike } from './state.js';
@@ -179,6 +180,7 @@ function renderLyrics(t) {
     lyBox.scrollTop = 0;
     lyBox.classList.remove('plain');
     curOff = 0;
+    if (t) loadTiming(t);
     if (!ly) {
         const loading = t && t._ly === 'loading';
         const missing = t?._ly === 'offline' ? 'Для поиска текста нужен интернет' : t?._ly === 'error' ? 'Поиск текста временно недоступен' : 'Текст не найден';
@@ -196,11 +198,11 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${esc(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `${canAlignLocally() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${canAlignLocally() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
-    lyBox.innerHTML = `${canAlignLocally() ? (localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
+    lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p><button class="btn btn-soft sm" data-ly="timing">Настроить синхронизацию</button>${ly.sourceDuration && Math.abs(ly.sourceDuration - t.duration) > 1 && (!t._timing || t._timing.scale === 1 && !t._timing.off) ? '<p class="hint">Длительность записи отличается от версии текста. Если строки отстают, настройте синхронизацию.</p>' : ''}${canAlignLocally() ? (localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
         ? `<p class="ly" data-i="${i}">${esc(l.text).trim().split(/\s+/).map(w => `<span class="w">${w}</span>`).join(' ')}${trLine(i)}</p>`
         : `<p class="ly gap" data-i="${i}"><span class="dots"><i></i><i></i><i></i></span></p>`).join('')}<div class="ly-pad"></div>`;
     lyEls = [...lyBox.querySelectorAll('.ly')];
@@ -240,7 +242,7 @@ function wordTimes(i) {
 function updateLyrics(t, force) {
     if (lyType !== 'synced' || !lines.length)
         return;
-    t -= curOff;
+    t = lyricTime(current(), t);
     const idx = activeLine(lines, t + 0.12);
     if (idx !== lastIdx || force) {
         lastIdx = idx;
@@ -277,6 +279,7 @@ function updateLyrics(t, force) {
 }
 ['wheel', 'touchmove'].forEach(ev => lyBox.addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
 lyBox.addEventListener('click', e => {
+    if (e.target.closest('[data-ly="timing"]')) return openLyricsTiming(current());
     if (e.target.closest('[data-ly="edit"]')) {
         editLyrics();
         return;
@@ -287,7 +290,7 @@ lyBox.addEventListener('click', e => {
     const l = lines[+p.dataset.i];
     if (!l)
         return;
-    seek(l.t);
+    seek(audioTime(current(), l.t));
     userScrollUntil = 0;
     if (audio.paused)
         toggle();
@@ -644,5 +647,8 @@ lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="l
 
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="refine"]')) refineCurrentLyrics(); });
 
+on('alignment-progress-ui', track => { const el = lyBox.querySelector('[data-alignment-progress]'); if (el && track === current()) el.textContent = alignmentProgress(track); });
 on('alignment-state', () => { if (current()) renderLyrics(current()); });
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="cancel-align"]')) cancelLocalAlignment(); });
+
+on('lyrics-timing', t => { if (t === current()) { renderLyrics(t); updateLyrics(audio.currentTime, true); } });

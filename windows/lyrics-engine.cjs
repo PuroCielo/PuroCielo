@@ -13,7 +13,7 @@ async function whileIdle(fn) {
   try { return await fn(); } finally { maintenance = false; }
 }
 function cancelAlignment() { active?.abort(); }
-async function alignLocal({ wav, text, duration, lines: existingLines }, { userData, resources, signal: externalSignal }) {
+async function alignLocal({ wav, text, duration, lines: existingLines }, { userData, resources, signal: externalSignal, onProgress = () => {} }) {
   if (active || maintenance) throw new Error('Другая песня уже синхронизируется');
   if (!(wav instanceof Uint8Array) || wav.length > 60 * 1024 * 1024 || wav.length < 44 || typeof text !== 'string' || text.length > 40000 || !Number.isFinite(duration) || duration <= 0 || duration > 900) throw new Error('Неподдерживаемый размер песни или текста');
   const controller = new AbortController();
@@ -22,7 +22,9 @@ async function alignLocal({ wav, text, duration, lines: existingLines }, { userD
   externalSignal?.addEventListener('abort', abort, { once: true });
   active = controller;
   const { signal } = controller;
-  let directory;
+  let directory, previousProgress = '';
+  const sendProgress = onProgress;
+  onProgress = data => { const key = JSON.stringify(data); if (key !== previousProgress) { previousProgress = key; sendProgress(data); } };
   try {
     const modelDir = path.join(userData, 'lyrics-model');
     await fs.mkdir(modelDir, { recursive: true });
@@ -30,6 +32,7 @@ async function alignLocal({ wav, text, duration, lines: existingLines }, { userD
     if (!existingLines) {
       try { await fs.access(model); }
       catch {
+        onProgress({ stage: 'model' });
         const response = await fetch('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin', { signal: AbortSignal.any([signal, AbortSignal.timeout(15 * 60 * 1000)]) });
         if (!response.ok || !response.body) throw new Error('Не удалось скачать модель распознавания');
         const partial = model + '.partial';
@@ -39,6 +42,7 @@ async function alignLocal({ wav, text, duration, lines: existingLines }, { userD
         try {
           for await (const chunk of response.body) {
             size += chunk.length;
+            onProgress({ stage: 'model', percent: Math.min(99, Math.floor(size / 148000000 * 100)) });
             if (size > 148000000) throw new Error('Неверный размер модели');
             hash.update(chunk);
             await file.writeFile(chunk);
@@ -58,18 +62,22 @@ async function alignLocal({ wav, text, duration, lines: existingLines }, { userD
     await fs.writeFile(input, wav);
     let vocals;
     const options = { userData, resources, signal };
+    onProgress({ stage: 'vocals' });
     try { vocals = await separateVocals(input, directory, options); }
     catch (error) { signal.throwIfAborted(); console.warn('Vocal separation unavailable:', error.message); }
     if (existingLines) {
       if (!vocals) return existingLines;
+      onProgress({ stage: 'refine' });
       try { return await forceAlign(vocals, existingLines, directory, options); }
       catch (error) { signal.throwIfAborted(); console.warn('CTC refinement unavailable:', error.message); return existingLines; }
     }
+    onProgress({ stage: 'recognize' });
     await runProcess(path.join(resources, 'whisper', 'whisper-cli.exe'), ['-m', model, '-f', vocals || input, '-l', 'auto', '-ng', '-t', String(Math.max(1, Math.min(4, os.availableParallelism() - 1))), '-ml', '1', '-sow', '-oj', '-of', output], { signal });
     signal.throwIfAborted();
     const result = JSON.parse(await fs.readFile(output + '.json', 'utf8'));
     const lines = alignLyrics(text, result.transcription || [], duration);
     if (!vocals) return lines;
+    onProgress({ stage: 'refine' });
     try { return await forceAlign(vocals, lines, directory, options); }
     catch (error) { signal.throwIfAborted(); console.warn('CTC refinement unavailable:', error.message); return lines; }
   } finally {

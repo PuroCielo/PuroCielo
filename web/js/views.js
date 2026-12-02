@@ -1,3 +1,4 @@
+import { availability } from './diagnostics.js';
 import { desktopConnected, desktopConnecting, desktopRemembered, windowsDownload } from './lyrics-connection.js';
 import { canAlignLocally, localAlignmentEnabled } from './lyrics-align.js';
 import { derived, getTrack, likedTracks, playlistTracks, smartTracks, state } from './state.js';
@@ -92,7 +93,7 @@ export function trackRow(t, i, lid, o = {}) {
       ${o.cover ? `<div class="row-cover">${cov(t.cover, t._albumKey || t.id)}<span class="row-cover-ov"><span class="eq"><i></i><i></i><i></i></span>${icon('play')}</span></div>`
         : `<span class="num">${i + 1}</span><span class="eq"><i></i><i></i><i></i></span><span class="row-play">${icon('play')}</span>`}
     </div>
-    <div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-artist">${artistLinks(artistsOf(t))}</div></div>
+    <div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-artist">${artistLinks(artistsOf(t))} <small class="track-availability">· ${availability(t)}</small></div></div>
     <div class="row-album">${t.album ? albumLink(t) : '—'}</div>
     <button class="icon-btn row-del" data-action="delete-track" data-id="${esc(t.id)}" aria-label="Удалить песню" title="Удалить песню">${icon('trash')}</button>
     <button class="icon-btn like ${state.likes.has(t.id) ? 'on' : ''}" data-action="like" data-id="${esc(t.id)}" aria-label="Нравится">${icon(state.likes.has(t.id) ? 'heart-fill' : 'heart')}</button>
@@ -590,8 +591,10 @@ export function settingsView() {
 
       <h2 class="sg-title">Приложение</h2>
       <div class="settings">
+        ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
+        ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${window.PuroDesktop?.checkUpdate ? srow('Обновления Windows', 'Версия __APP_VERSION__. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия __APP_VERSION__. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${isNative ? srow('Папка с музыкой', folderName() ? `Выбрана: ${esc(folderName())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${icon('folder')}${folderName() ? 'Сменить' : 'Выбрать'}</button>${folderName() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
