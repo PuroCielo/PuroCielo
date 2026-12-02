@@ -213,6 +213,36 @@ audio.addEventListener('timeupdate', () => {
     else if (tr > 0 && left <= tr && audio.duration > tr * 3 && !sleepEndOfTrack)
         crossfade(tr);
 });
+// Persist identifiers only: object URLs expire between sessions.
+const SESSION_KEY = 'puro-playback-v1';
+let restoringSession = false, sessionSavedAt = 0;
+function saveSession() {
+    if (restoringSession || !current()) return;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ queue: P.queue, orig: P.orig, idx: P.idx,
+        position: audio.currentTime || 0, shuffle: P.shuffle, repeat: P.repeat })); } catch {}
+}
+export function restorePlayback() {
+    if (current()) return false;
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return false; }
+    if (!Array.isArray(saved?.queue) || !getTrack(saved.queue[saved.idx])) return false;
+    restoringSession = true;
+    const id = saved.queue[saved.idx];
+    P.idx = saved.queue.slice(0, saved.idx).filter(id => getTrack(id)).length;
+    P.queue = saved.queue.filter(id => getTrack(id));
+    P.orig = Array.isArray(saved.orig) ? saved.orig.filter(id => getTrack(id)) : null;
+    P.shuffle = !!saved.shuffle; P.repeat = ['off', 'one', 'all'].includes(saved.repeat) ? saved.repeat : 'off';
+    const position = Math.max(0, Number(saved.position) || 0);
+    const restorePosition = () => { if (current()?.id === id && Number.isFinite(audio.duration)) audio.currentTime = Math.min(position, Math.max(0, audio.duration - .1)); };
+    audio.addEventListener('loadedmetadata', restorePosition, { once: true });
+    load(false); restoringSession = false;
+    return true;
+}
+audio.addEventListener('timeupdate', () => { if (Date.now() - sessionSavedAt > 5000) { saveSession(); sessionSavedAt = Date.now(); } });
+audio.addEventListener('pause', saveSession);
+on('queue', saveSession);
+addEventListener('pagehide', saveSession);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); });
 let counted = false;
 function load(autoplay = true, { fadeIn = 0 } = {}) {
     const t = current();

@@ -23,7 +23,7 @@ const trustedAlignment = event => win && event.sender === win.webContents && eve
 for (const [channel, refine] of [['align-lyrics', false], ['force-align', true]]) {
   ipcMain.handle(channel, async (event, payload) => {
     if (!trustedAlignment(event)) throw new Error('Недоступно');
-    try { return { lines: await runAlignment(refine, payload, alignmentOptions()) }; }
+    try { return { lines: await runAlignment(refine, payload, { ...alignmentOptions(), onProgress: progress => { if (!event.sender.isDestroyed()) event.sender.send('alignment-progress', progress); } }) }; }
     catch (error) { return { error: error.message }; }
   });
 }
@@ -79,7 +79,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     create();
-    bridge = startBridge({ run: (refine, payload, signal) => runAlignment(refine, payload, { ...alignmentOptions(), signal }) });
+    bridge = startBridge({ run: (refine, payload, signal, onProgress) => runAlignment(refine, payload, { ...alignmentOptions(), signal, onProgress }) });
     bridge.ready.catch(error => console.warn('Browser connection unavailable:', error.message));
   });
   app.on('window-all-closed', () => app.quit());

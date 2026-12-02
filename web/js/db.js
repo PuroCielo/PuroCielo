@@ -48,10 +48,12 @@ export const allFiles = safe(async () => (await tx('files', 'readonly', s => s.g
 export const delFile = safe(id => tx('files', 'readwrite', s => s.delete(id)));
 export const clearFiles = safe(() => tx('files', 'readwrite', s => s.clear()));
 export const kvGet = safe(k => tx('kv', 'readonly', s => s.get(k)));
-export const kvSet = safe((k, v) => tx('kv', 'readwrite', s => s.put(v, k)));
+export const kvSetChecked = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+export const kvSet = safe(kvSetChecked);
 export const lyGet = safe(k => tx('lyrics', 'readonly', s => s.get(k)));
 export const lyKeys = safe(async () => (await tx('lyrics', 'readonly', s => s.getAllKeys())) || []);
-export const lySet = safe((k, v) => tx('lyrics', 'readwrite', s => s.put(v, k)));
+export const lySetChecked = (k, v) => tx('lyrics', 'readwrite', s => s.put(v, k));
+export const lySet = safe(lySetChecked);
 
 const protectedLyricsKey = key => /^(manual:|off:|local-alignment-|bad\|)/.test(String(key));
 async function walkStore(store, mode, visit) {

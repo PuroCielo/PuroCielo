@@ -29,7 +29,9 @@ export function pickBest(list, duration, variant = '') {
     const difference = x => knownDuration && Number(x.duration) > 0 ? Math.abs(x.duration - duration) : Infinity;
     const sorted = list.filter(Boolean).slice().sort((a,b) => (b._sure ? 1 : 0) - (a._sure ? 1 : 0) || (a._rank || 0) - (b._rank || 0) || difference(a) - difference(b));
     const timingFits = x => difference(x) <= 4 && recordingVariant(x.trackName || '') === variant;
-    const timed = sorted.find(x => {
+    // All accepted records already match artist/title. Prefer the actual recording length
+    // before the query's artist ordering when choosing timestamps.
+    const timed = sorted.slice().sort((a,b) => difference(a) - difference(b)).find(x => {
         if (!x.syncedLyrics || !timingFits(x)) return false;
         const parsed = parseLrc(x.syncedLyrics);
         return parsed.synced && parsed.lines.length > 1 && parsed.lines.every(l => Number.isFinite(l.t) && l.t >= 0 && l.t <= duration + 4);
@@ -86,7 +88,8 @@ export async function searchLyrics({ candidates, duration = 0, album = '', varia
     try {
         const first = cands.find(c => c.artist);
         if (first) await request('get', { artist_name: first.artist, track_name: first.title, ...(duration > 0 ? { duration: String(Math.round(duration)) } : {}), ...(album ? { album_name: album } : {}) });
-        if (best()) return response();
+        const canFinish = record => record && record._sure && (!record.syncedLyrics || Math.abs(Number(record.duration) - duration) <= 1);
+        if (canFinish(best())) return response();
         const jobs = [], seen = new Set();
         const add = (params, infer = false) => { const key = new URLSearchParams(params).toString(); if (!seen.has(key)) { seen.add(key); jobs.push(() => request('search', params, infer)); } };
         // Alternate known-artist and title-only searches so bad uploader tags do not
@@ -102,7 +105,7 @@ export async function searchLyrics({ candidates, duration = 0, album = '', varia
             while (next < Math.min(jobs.length, 10) && !ctl.signal.aborted) {
                 // Only a verified artist match can finish early. Inferred matches
                 // need the remaining title queries to rule out ambiguity.
-                if (best()?._sure) return;
+                if (canFinish(best())) return;
                 await jobs[next++]();
             }
         };

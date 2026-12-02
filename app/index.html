@@ -1032,6 +1032,20 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .review-row { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .review-row input { flex: 0 0 auto; }
 .review-row small { display: block; margin-top: 5px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Dialog contents must not enlarge the grid track beyond a narrow screen. */
+.modal-wrap { grid-template-columns: minmax(0, 1fr); }
+.modal { min-width: 0; max-width: 100%; }
+.modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.modal-head [data-close] { flex-shrink: 0; }
+.modal-foot { flex-wrap: wrap; }
+.sm-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sm-field, .review-row > span { min-width: 0; overflow-wrap: anywhere; }
+.modal-body select.input { width: 100%; }
+.track-availability { color: var(--text-2); font-size: .85em; }
+@media (max-width: 560px) { .sm-form { grid-template-columns: minmax(0, 1fr); } }
+
+.modal-body textarea.input:not(.ly-area) { height: auto; min-height: 100px; padding: 12px 14px; resize: vertical; }
 </style>
 </head>
 <body>
@@ -1259,11 +1273,14 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const library_review_js_1 = require("./library-review.js");
+const player_js_1 = require("./player.js");
+const diagnostics_js_1 = require("./diagnostics.js");
+const batch_tags_js_1 = require("./batch-tags.js");
 const maintenance_js_1 = require("./maintenance.js");
 const lyrics_connection_js_1 = require("./lyrics-connection.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
 const state_js_1 = require("./state.js");
-const player_js_1 = require("./player.js");
+const player_js_2 = require("./player.js");
 const importer_js_1 = require("./importer.js");
 const native_js_1 = require("./native.js");
 const nowplaying_js_1 = require("./nowplaying.js");
@@ -1411,7 +1428,7 @@ function renderSidePlaylists() { (0, util_js_1.$)('#side-playlists').innerHTML =
 function renderSideProfile() { (0, util_js_1.$)('#side-profile').innerHTML = `${(0, views_js_1.avatarHTML)()}<span class="sp-text"><b>${(0, util_js_1.esc)(state_js_1.state.profile.name)}</b><small>@${(0, util_js_1.esc)(state_js_1.state.profile.username)}</small></span>`; }
 // ================= синхронизация текущего трека / лайков в списках =================
 function syncRows() {
-    const id = (0, player_js_1.current)()?.id;
+    const id = (0, player_js_2.current)()?.id;
     (0, util_js_1.$$)('[data-track]').forEach(el => el.classList.toggle('is-current', el.dataset.track === id));
 }
 function syncLikes() {
@@ -1425,15 +1442,15 @@ function playFrom(el) {
     if (!list)
         return;
     const i = +el.dataset.i, id = list[i]?.id;
-    if (id && (0, player_js_1.current)()?.id === id && player_js_1.P.queue.length)
-        return (0, player_js_1.toggle)();
-    (0, player_js_1.playList)(list.map(t => t.id), i, { shuffle: false });
+    if (id && (0, player_js_2.current)()?.id === id && player_js_2.P.queue.length)
+        return (0, player_js_2.toggle)();
+    (0, player_js_2.playList)(list.map(t => t.id), i, { shuffle: false });
 }
 const ids = ts => ts.map(t => t.id);
 const playIds = (list, shuffle) => {
     if (!list.length)
         return (0, ui_js_1.toast)('Здесь пока нет песен', 'info');
-    (0, player_js_1.playList)(ids(list), shuffle ? Math.floor(Math.random() * list.length) : 0, { shuffle });
+    (0, player_js_2.playList)(ids(list), shuffle ? Math.floor(Math.random() * list.length) : 0, { shuffle });
 };
 const artistTracks = a => a.tracks;
 const artistsOfTrack = t => (t._artists || [t.artist]).filter(Boolean).join(', ');
@@ -1469,8 +1486,8 @@ function albumMenu(anchor, key) {
             } },
         ...((0, state_js_1.hasAlbumCover)(key) ? [{ icon: 'refresh', label: 'Вернуть обложку из файла', onClick: () => (0, state_js_1.setAlbumCover)(key, null) }] : []),
         { sep: true },
-        { icon: 'next2', label: 'Играть следующим', onClick: () => { (0, player_js_1.addNext)(g.tracks.map(t => t.id)); (0, ui_js_1.toast)('Добавлено: следующим'); } },
-        { icon: 'queue', label: 'В конец очереди', onClick: () => { (0, player_js_1.addToQueue)(g.tracks.map(t => t.id)); (0, ui_js_1.toast)('Добавлено в очередь'); } },
+        { icon: 'next2', label: 'Играть следующим', onClick: () => { (0, player_js_2.addNext)(g.tracks.map(t => t.id)); (0, ui_js_1.toast)('Добавлено: следующим'); } },
+        { icon: 'queue', label: 'В конец очереди', onClick: () => { (0, player_js_2.addToQueue)(g.tracks.map(t => t.id)); (0, ui_js_1.toast)('Добавлено в очередь'); } },
     ]);
 }
 function exportM3U(p) {
@@ -1554,7 +1571,7 @@ function doAction(el, e) {
         case 'play-id':
             e.stopPropagation();
             if ((0, state_js_1.getTrack)(d.id))
-                (0, player_js_1.playList)([d.id], 0);
+                (0, player_js_2.playList)([d.id], 0);
             break;
         case 'delete-track':
             e.stopPropagation();
@@ -1672,15 +1689,15 @@ function doAction(el, e) {
             const t = state_js_1.state.tracks.get(d.id);
             if (!t)
                 break;
-            if ((0, player_js_1.current)()?.id === t.id) {
-                if (player_js_1.audio.paused)
-                    (0, player_js_1.toggle)();
+            if ((0, player_js_2.current)()?.id === t.id) {
+                if (player_js_2.audio.paused)
+                    (0, player_js_2.toggle)();
                 else
                     (0, nowplaying_js_1.openNP)();
                 break;
             }
             const g = (0, state_js_1.derived)().groups.get(t._albumKey), list = g && g.tracks.length > 1 ? g.tracks : [t];
-            (0, player_js_1.playList)(list.map(x => x.id), Math.max(0, list.indexOf(t)));
+            (0, player_js_2.playList)(list.map(x => x.id), Math.max(0, list.indexOf(t)));
             break;
         }
         case 'shuffle-all':
@@ -1706,6 +1723,12 @@ function doAction(el, e) {
             (0, state_js_1.setSetting)('homeHidden', [...hid]);
             break;
         }
+        case 'diagnostics':
+            (0, diagnostics_js_1.showDiagnostics)();
+            break;
+        case 'batch-tags':
+            (0, batch_tags_js_1.openBatchTags)();
+            break;
         case 'storage-info':
             (0, maintenance_js_1.showStorage)();
             break;
@@ -1733,7 +1756,7 @@ function doAction(el, e) {
             break;
         case 'sleep': {
             const v = d.v === 'track' ? 'track' : +d.v;
-            (0, player_js_1.setSleep)(v);
+            (0, player_js_2.setSleep)(v);
             (0, ui_js_1.toast)(v === 0 ? 'Таймер сна выключен' : v === 'track' ? 'Остановлюсь в конце трека' : `Таймер сна: ${v} мин`, 'info', 2000);
             break;
         }
@@ -1824,52 +1847,52 @@ document.addEventListener('keydown', e => {
     switch (e.code) {
         case 'Space':
             e.preventDefault();
-            (0, player_js_1.toggle)();
+            (0, player_js_2.toggle)();
             break;
         case 'ArrowLeft':
             if (onRange)
                 return;
             e.preventDefault();
-            e.shiftKey ? (0, player_js_1.prev)() : (0, player_js_1.seekBy)(-(state_js_1.state.settings.seekStep || 5));
+            e.shiftKey ? (0, player_js_2.prev)() : (0, player_js_2.seekBy)(-(state_js_1.state.settings.seekStep || 5));
             break;
         case 'ArrowRight':
             if (onRange)
                 return;
             e.preventDefault();
-            e.shiftKey ? (0, player_js_1.next)() : (0, player_js_1.seekBy)(state_js_1.state.settings.seekStep || 5);
+            e.shiftKey ? (0, player_js_2.next)() : (0, player_js_2.seekBy)(state_js_1.state.settings.seekStep || 5);
             break;
         case 'ArrowUp':
             if (onRange)
                 return;
             e.preventDefault();
-            (0, player_js_1.setVolume)(player_js_1.audio.volume + 0.05);
+            (0, player_js_2.setVolume)(player_js_2.audio.volume + 0.05);
             break;
         case 'ArrowDown':
             if (onRange)
                 return;
             e.preventDefault();
-            (0, player_js_1.setVolume)(player_js_1.audio.volume - 0.05);
+            (0, player_js_2.setVolume)(player_js_2.audio.volume - 0.05);
             break;
         case 'KeyD':
             (0, theme_js_1.toggleTheme)();
             break;
         case 'KeyM':
-            (0, player_js_1.toggleMute)();
+            (0, player_js_2.toggleMute)();
             break;
         case 'KeyS':
-            (0, player_js_1.toggleShuffle)();
+            (0, player_js_2.toggleShuffle)();
             break;
         case 'KeyR':
-            (0, player_js_1.cycleRepeat)();
+            (0, player_js_2.cycleRepeat)();
             break;
         case 'KeyN':
-            (0, player_js_1.next)();
+            (0, player_js_2.next)();
             break;
         case 'KeyP':
-            (0, player_js_1.prev)();
+            (0, player_js_2.prev)();
             break;
         case 'KeyL': {
-            const t = (0, player_js_1.current)();
+            const t = (0, player_js_2.current)();
             if (t)
                 (0, state_js_1.toggleLike)(t.id);
             break;
@@ -2186,7 +2209,7 @@ function exportBackup() {
 let wake = null;
 async function syncWake() {
     try {
-        const want = state_js_1.state.settings.keepAwake && !player_js_1.audio.paused && 'wakeLock' in navigator;
+        const want = state_js_1.state.settings.keepAwake && !player_js_2.audio.paused && 'wakeLock' in navigator;
         if (want && !wake) {
             wake = await navigator.wakeLock.request('screen');
             wake.addEventListener('release', () => { wake = null; });
@@ -2198,8 +2221,8 @@ async function syncWake() {
     }
     catch { /* ignore */ }
 }
-player_js_1.audio.addEventListener('play', syncWake);
-player_js_1.audio.addEventListener('pause', syncWake);
+player_js_2.audio.addEventListener('play', syncWake);
+player_js_2.audio.addEventListener('pause', syncWake);
 (0, state_js_1.on)('settings', syncWake);
 // ================= профиль =================
 function cropImage(file, w, h) {
@@ -2311,7 +2334,7 @@ async function clearLibrary() {
     (0, ui_js_1.openModal)({
         title: 'Очистить библиотеку?', html: `<p class="modal-text">${native_js_1.isNative ? 'Кэш тегов и обложек будет удалён, а музыка в вашей папке останется нетронутой. Выберите папку заново, чтобы загрузить библиотеку.' : 'Все добавленные файлы будут удалены из браузера.'} Лайки и плейлисты сохранятся, но треки в них станут недоступны.</p>`,
         actions: [{ label: 'Отмена' }, { label: 'Очистить', primary: true, danger: true, onClick: async () => {
-                    (0, player_js_1.stop)();
+                    (0, player_js_2.stop)();
                     await (0, db_js_1.clearFiles)();
                     for (const id of state_js_1.state.tracks.keys())
                         (0, native_js_1.forgetFile)(id);
@@ -2369,11 +2392,11 @@ addEventListener('drop', async (e) => {
         return;
     const el = (0, util_js_1.$)('.cont');
     if (!el) { // карточки ещё не было (до этого ничего не слушали) — перерисовываем главную, чтобы она появилась
-        if ((0, player_js_1.current)() && !(0, views_js_1.homeHidden)().has('continue') && (0, util_js_1.$)('.quick, .section'))
+        if ((0, player_js_2.current)() && !(0, views_js_1.homeHidden)().has('continue') && (0, util_js_1.$)('.quick, .section'))
             render({ keepScroll: true });
         return;
     }
-    if (el.dataset.trackId !== (0, player_js_1.current)()?.id) {
+    if (el.dataset.trackId !== (0, player_js_2.current)()?.id) {
         const html = (0, views_js_1.continueCard)();
         if (html)
             el.outerHTML = html;
@@ -2385,7 +2408,7 @@ addEventListener('drop', async (e) => {
     (0, theme_js_1.applySettings)();
     if (k === 'stripSource') {
         (0, state_js_1.touchLibrary)();
-        const t = (0, player_js_1.current)();
+        const t = (0, player_js_2.current)();
         if (t)
             (0, state_js_1.emit)('track', t);
     }
@@ -2397,7 +2420,7 @@ addEventListener('drop', async (e) => {
         (0, state_js_1.emit)('volume');
     }
     if (k === 'speed' || k === 'all')
-        (0, player_js_1.setSpeed)(state_js_1.state.settings.speed);
+        (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
     if (['all', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
@@ -2405,7 +2428,7 @@ addEventListener('drop', async (e) => {
     if (['profile', 'settings'].includes(route().name))
         render({ keepScroll: true });
 });
-(0, state_js_1.on)('error', t => (0, ui_js_1.toast)(`Не удалось воспроизвести «${t?.title || 'трек'}». Возможно, формат не поддерживается.`, 'warn', 4500));
+(0, state_js_1.on)('error', t => (0, ui_js_1.toast)((0, diagnostics_js_1.playbackFailure)(t, player_js_2.audio.error?.code), 'warn', 6500));
 // ================= «назад»: Esc, Alt+←, кнопка мыши «назад», свайп от левого края =================
 const navStack = [location.hash || '#/home'], scrollMem = new Map();
 let lastHash = navStack[0];
@@ -2557,8 +2580,8 @@ document.addEventListener('visibilitychange', () => {
     (0, lyrics_background_js_1.initBackgroundLyrics)();
     (0, theme_js_1.applyTheme)(state_js_1.state.theme);
     (0, theme_js_1.applySettings)();
-    (0, player_js_1.setVolume)(state_js_1.state.volume);
-    (0, player_js_1.setSpeed)(state_js_1.state.settings.speed);
+    (0, player_js_2.setVolume)(state_js_1.state.volume);
+    (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
     renderChrome();
     (0, nowplaying_js_1.initPlayerUI)();
     (0, link_import_js_1.initLinkImport)();
@@ -2566,6 +2589,9 @@ document.addEventListener('visibilitychange', () => {
     (0, bgfx_js_1.runSplash)();
     render();
     const n = await (0, importer_js_1.restoreLibrary)();
+    if ((0, player_js_1.restorePlayback)())
+        (0, ui_js_1.toast)('Очередь и позиция восстановлены. Нажмите ▶, чтобы продолжить.', 'info', 6000);
+    (0, diagnostics_js_1.initDiagnostics)();
     if (n)
         (0, ui_js_1.toast)(`Библиотека восстановлена: ${n}`, 'info', 2000);
     if (native_js_1.isNative)
@@ -2573,6 +2599,7 @@ document.addEventListener('visibilitychange', () => {
 })();
 // Android: оболочка присылает список файлов выбранной папки; «назад» и фоновое воспроизведение
 window.__puroNative = { onFetch: native_js_1.onNativeFetch, onScan: scan => (0, importer_js_1.syncNativeLibrary)(scan).then(() => {
+        (0, player_js_1.restorePlayback)();
         if (['profile', 'settings'].includes(route().name))
             render({ keepScroll: true });
     }) };
@@ -2580,28 +2607,43 @@ window.__puroBack = () => goBack();
 // команды из уведомления / наушников (Android)
 window.__puroCmd = c => {
     if (c === 'toggle')
-        (0, player_js_1.toggle)();
-    else if (c === 'play' && player_js_1.audio.paused)
-        (0, player_js_1.toggle)();
-    else if (c === 'pause' && !player_js_1.audio.paused)
-        (0, player_js_1.toggle)();
+        (0, player_js_2.toggle)();
+    else if (c === 'play' && player_js_2.audio.paused)
+        (0, player_js_2.toggle)();
+    else if (c === 'pause' && !player_js_2.audio.paused)
+        (0, player_js_2.toggle)();
     else if (c === 'next')
-        (0, player_js_1.next)();
+        (0, player_js_2.next)();
     else if (c === 'prev')
-        (0, player_js_1.prev)();
+        (0, player_js_2.prev)();
 };
 if (native_js_1.isNative) {
-    const pushPlayback = () => { const t = (0, player_js_1.current)(); (0, native_js_1.setPlayback)(!!t && !player_js_1.audio.paused, t?.title, t ? artistsOfTrack(t) : ''); };
+    const pushPlayback = () => { const t = (0, player_js_2.current)(); (0, native_js_1.setPlayback)(!!t && !player_js_2.audio.paused, t?.title, t ? artistsOfTrack(t) : ''); };
     (0, state_js_1.on)('track', pushPlayback);
     (0, state_js_1.on)('state', pushPlayback);
 }
 // PWA: офлайн-кэш оболочки (только при открытии по http/https, не внутри приложения)
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !native_js_1.isNative)
     navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__puro = { state: state_js_1.state, P: player_js_1.P, audio: player_js_1.audio, importFiles: importer_js_1.importFiles, derived: state_js_1.derived, normInfo: player_js_1.normInfo };
+window.__puro = { state: state_js_1.state, P: player_js_2.P, audio: player_js_2.audio, importFiles: importer_js_1.importFiles, derived: state_js_1.derived, normInfo: player_js_2.normInfo };
 (0, state_js_1.on)('alignment-connection', () => render({ keepScroll: true }));
-if (window.PuroDesktop?.checkUpdate)
+if (window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) {
+    let lastUpdateCheck = Date.now();
     setTimeout(() => (0, maintenance_js_1.checkAppUpdate)(true), 12000);
+    setInterval(() => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) {
+        lastUpdateCheck = Date.now();
+        (0, maintenance_js_1.checkAppUpdate)(true);
+    } }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) {
+        lastUpdateCheck = Date.now();
+        (0, maintenance_js_1.checkAppUpdate)(true);
+    } });
+}
+(0, state_js_1.on)('availability', () => render({ keepScroll: true }));
+player_js_2.audio.addEventListener('playing', () => { const t = (0, player_js_2.current)(); if (t?._unavailable) {
+    delete t._unavailable;
+    (0, state_js_1.emit)('availability');
+} });
 
 };
 defs["artists.js"]=function(module,exports,require){"use strict";
@@ -2669,6 +2711,74 @@ function trackArtists(t) {
 }
 const artistKey = name => 'ar:' + (0, util_js_1.norm)(name);
 exports.artistKey = artistKey;
+
+};
+defs["batch-tags.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.undoBatchTags = undoBatchTags;
+exports.openBatchTags = openBatchTags;
+const state_js_1 = require("./state.js");
+const db_js_1 = require("./db.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+const KEY = 'tag-edit-undo-v1';
+async function undoBatchTags() {
+    const saved = await (0, db_js_1.kvGet)(KEY);
+    if (!Array.isArray(saved))
+        return false;
+    let n = 0;
+    for (const row of saved) {
+        if (!(0, state_js_1.getTrack)(row.id))
+            continue;
+        // A later edit must not be overwritten by undoing an older batch.
+        if (JSON.stringify(state_js_1.state.tagEdits[row.id] || null) !== JSON.stringify(row.after) || (state_js_1.state.covers.t[row.id] || null) !== row.coverAfter)
+            continue;
+        (0, state_js_1.setTagEdit)(row.id, row.before);
+        (0, state_js_1.setTrackCover)(row.id, row.coverBefore);
+        n++;
+    }
+    await (0, db_js_1.kvSetChecked)(KEY, null);
+    (0, ui_js_1.toast)(n ? `Отменены изменения: ${n}` : 'Данные уже изменены — отменять нечего', 'info');
+    return !!n;
+}
+function openBatchTags() {
+    (0, state_js_1.derived)();
+    const tracks = [...state_js_1.state.tracks.values()];
+    let cover = null;
+    (0, ui_js_1.openModal)({ title: 'Изменить данные треков', wide: true,
+        html: `<p>Выберите треки и отметьте поля, которые хотите изменить. Исходные файлы сохраняются.</p><div class="sm-form">${['artist', 'album', 'year'].map((k, i) => `<label class="sm-field"><span><input type="checkbox" data-enable="${k}"> ${['Артист', 'Альбом', 'Год'][i]}</span><input class="input" data-field="${k}" aria-label="${['Артист', 'Альбом', 'Год'][i]}"></label>`).join('')}<button class="btn btn-soft" type="button" data-cover>Выбрать обложку</button></div><p><label><input type="checkbox" data-all> Выбрать все (${tracks.length})</label></p><div style="max-height:35vh;overflow:auto">${tracks.map(t => `<label class="review-row"><input type="checkbox" data-track="${(0, util_js_1.esc)(t.id)}"><span>${(0, util_js_1.esc)(t.title)} · ${(0, util_js_1.esc)(t.artist)}</span></label>`).join('')}</div>`,
+        actions: [{ label: 'Отменить прошлую правку', keep: true, onClick: undoBatchTags }, { label: 'Закрыть' }, { label: 'Сохранить', primary: true, keep: true, onClick: async (api) => {
+                    const fields = {};
+                    api.el.querySelectorAll('[data-enable]:checked').forEach(el => { fields[el.dataset.enable] = api.el.querySelector(`[data-field="${el.dataset.enable}"]`).value.trim(); });
+                    const selected = [...api.el.querySelectorAll('[data-track]:checked')].map(el => (0, state_js_1.getTrack)(el.dataset.track)).filter(Boolean);
+                    if (!selected.length || (!Object.keys(fields).length && !cover))
+                        return (0, ui_js_1.toast)('Выберите треки и поля для изменения', 'info');
+                    const undo = selected.map(t => ({ id: t.id, before: state_js_1.state.tagEdits[t.id] ? { ...state_js_1.state.tagEdits[t.id] } : null, after: { ...(state_js_1.state.tagEdits[t.id] || {}), ...fields }, coverBefore: state_js_1.state.covers.t[t.id] || null, coverAfter: cover || state_js_1.state.covers.t[t.id] || null }));
+                    try {
+                        await (0, db_js_1.kvSetChecked)(KEY, undo);
+                    }
+                    catch {
+                        return (0, ui_js_1.toast)('Не удалось сохранить отмену правки. Освободите место и повторите.', 'warn');
+                    }
+                    for (const row of undo) {
+                        (0, state_js_1.setTagEdit)(row.id, row.after);
+                        if (cover)
+                            (0, state_js_1.setTrackCover)(row.id, cover);
+                        const t = (0, state_js_1.getTrack)(row.id);
+                        t.lyrics = null;
+                        t._ly = undefined;
+                        t._lyRevision = (t._lyRevision || 0) + 1;
+                    }
+                    (0, ui_js_1.toast)(`Изменены треки: ${undo.length}`);
+                    api.close();
+                } }], onMount: api => {
+            api.el.querySelector('[data-all]').onchange = e => api.el.querySelectorAll('[data-track]').forEach(x => { x.checked = e.target.checked; });
+            api.el.querySelector('[data-cover]').onclick = async (e) => { const url = await (0, ui_js_1.pickImage)(); if (url) {
+                cover = url;
+                e.target.textContent = 'Обложка выбрана';
+            } };
+        } });
+}
 
 };
 defs["bgfx.js"]=function(module,exports,require){"use strict";
@@ -3078,7 +3188,7 @@ async function setArtistPhoto(key, data) {
 };
 defs["db.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.clearLyricsCache = exports.lySet = exports.lyKeys = exports.lyGet = exports.kvSet = exports.kvGet = exports.clearFiles = exports.delFile = exports.allFiles = exports.putFile = exports.putFileChecked = exports.getFileChecked = void 0;
+exports.clearLyricsCache = exports.lySet = exports.lySetChecked = exports.lyKeys = exports.lyGet = exports.kvSet = exports.kvSetChecked = exports.kvGet = exports.clearFiles = exports.delFile = exports.allFiles = exports.putFile = exports.putFileChecked = exports.getFileChecked = void 0;
 exports.storageSummary = storageSummary;
 // IndexedDB: файлы библиотеки ('files'), состояние приложения ('kv'), кэш текстов ('lyrics')
 let dbp;
@@ -3134,10 +3244,14 @@ exports.allFiles = safe(async () => (await tx('files', 'readonly', s => s.getAll
 exports.delFile = safe(id => tx('files', 'readwrite', s => s.delete(id)));
 exports.clearFiles = safe(() => tx('files', 'readwrite', s => s.clear()));
 exports.kvGet = safe(k => tx('kv', 'readonly', s => s.get(k)));
-exports.kvSet = safe((k, v) => tx('kv', 'readwrite', s => s.put(v, k)));
+const kvSetChecked = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+exports.kvSetChecked = kvSetChecked;
+exports.kvSet = safe(exports.kvSetChecked);
 exports.lyGet = safe(k => tx('lyrics', 'readonly', s => s.get(k)));
 exports.lyKeys = safe(async () => (await tx('lyrics', 'readonly', s => s.getAllKeys())) || []);
-exports.lySet = safe((k, v) => tx('lyrics', 'readwrite', s => s.put(v, k)));
+const lySetChecked = (k, v) => tx('lyrics', 'readwrite', s => s.put(v, k));
+exports.lySetChecked = lySetChecked;
+exports.lySet = safe(exports.lySetChecked);
 const protectedLyricsKey = key => /^(manual:|off:|local-alignment-|bad\|)/.test(String(key));
 async function walkStore(store, mode, visit) {
     const db = await open();
@@ -3168,6 +3282,82 @@ async function storageSummary() {
 const clearLyricsCache = () => walkStore('lyrics', 'readwrite', cursor => { if (!protectedLyricsKey(cursor.key))
     cursor.delete(); });
 exports.clearLyricsCache = clearLyricsCache;
+
+};
+defs["diagnostics.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.recordDiagnostic = recordDiagnostic;
+exports.availability = availability;
+exports.playbackFailure = playbackFailure;
+exports.initDiagnostics = initDiagnostics;
+exports.diagnosticReport = diagnosticReport;
+exports.showDiagnostics = showDiagnostics;
+const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+const KEY = 'puro-diagnostics-v1';
+const codes = new Set(['playback-network', 'playback-format', 'playback-local', 'download-failed', 'alignment-failed', 'storage-failed', 'online', 'offline']);
+let events = [];
+try {
+    events = JSON.parse(localStorage.getItem(KEY) || '[]').filter(x => codes.has(x.code) && Number.isFinite(x.at)).slice(-30).map(({ code, at }) => ({ code, at }));
+}
+catch { }
+function recordDiagnostic(code) {
+    if (!codes.has(code))
+        return;
+    events.push({ code, at: Date.now() });
+    events = events.slice(-30);
+    try {
+        localStorage.setItem(KEY, JSON.stringify(events));
+    }
+    catch { }
+}
+function availability(t) {
+    if (t?._unavailable)
+        return 'Файл недоступен';
+    if (t?.url?.startsWith('blob:'))
+        return 'На устройстве';
+    if (t?.id?.startsWith('n:'))
+        return 'В папке устройства';
+    return navigator.onLine ? 'Нужен интернет' : 'Нет интернета';
+}
+function playbackFailure(t, code) {
+    const local = t?.url?.startsWith('blob:') || t?.id?.startsWith('n:');
+    if (code === 3 || code === 4) {
+        recordDiagnostic('playback-format');
+        return 'Не удалось прочитать аудио. Файл повреждён, недоступен или его формат не поддерживается.';
+    }
+    recordDiagnostic(local ? 'playback-local' : 'playback-network');
+    if (local) {
+        if (t)
+            t._unavailable = true;
+        (0, state_js_1.emit)('availability');
+        return 'Файл недоступен. Проверьте доступ к папке или добавьте его заново.';
+    }
+    return navigator.onLine ? 'Источник аудио недоступен. Повторите попытку позже.' : 'Нет интернета. Сохранённые на устройстве треки доступны.';
+}
+function initDiagnostics() {
+    for (const type of ['online', 'offline'])
+        addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
+}
+function diagnosticReport() {
+    return { version: '1.17.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+}
+function showDiagnostics() {
+    const text = JSON.stringify(diagnosticReport(), null, 2);
+    (0, ui_js_1.openModal)({ title: 'Диагностика', html: `<p>В отчёте только версия, платформа, состояние сети и коды событий.</p><textarea class="input" rows="12" readonly aria-label="Отчёт диагностики">${(0, util_js_1.esc)(text)}</textarea>`, actions: [{ label: 'Закрыть' }, { label: 'Скопировать', primary: true, keep: true, onClick: async (api) => {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        (0, ui_js_1.toast)('Отчёт скопирован');
+                    }
+                    catch {
+                        const area = api.el.querySelector('textarea');
+                        area.focus();
+                        area.select();
+                        (0, ui_js_1.toast)('Выделен отчёт — скопируйте его вручную', 'info');
+                    }
+                } }] });
+}
 
 };
 defs["firebase-config.js"]=function(module,exports,require){"use strict";
@@ -4798,19 +4988,94 @@ async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
 };
 defs["link-import.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.openDownloadQueue = openDownloadQueue;
 exports.initLinkImport = initLinkImport;
 exports.openLinkImport = openLinkImport;
 const link_download_js_1 = require("./link-download.js");
 const importer_js_1 = require("./importer.js");
 const icons_js_1 = require("./icons.js");
 const i18n_js_1 = require("./i18n.js");
+const util_js_1 = require("./util.js");
+const diagnostics_js_1 = require("./diagnostics.js");
 const ui_js_1 = require("./ui.js");
 let job = null, message = '', error = false, received = 0, total = 0, phase = '', lastURL = '';
 let modal = null, formNumber = 0;
+const QUEUE_KEY = 'puro-download-queue-v1';
+let queue = [], queueRunning = false, queueModal;
+try {
+    queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]').filter(x => typeof x.url === 'string').slice(-100).map(x => ({ id: x.id, url: x.url, status: x.status === 'done' ? 'done' : x.status === 'failed' ? 'failed' : 'paused', detail: typeof x.detail === 'string' ? x.detail.slice(0, 400) : '' }));
+}
+catch { }
+function saveQueue() {
+    try {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    }
+    catch {
+        (0, diagnostics_js_1.recordDiagnostic)('storage-failed');
+        (0, ui_js_1.toast)('Очередь не удалось сохранить. После закрытия она может потеряться.', 'warn');
+    }
+    paintQueue();
+}
+function paintQueue() {
+    const host = queueModal?.el.querySelector('[data-queue-items]');
+    if (!host)
+        return;
+    host.innerHTML = queue.map(item => `<div class="setting"><div><p style="overflow-wrap:anywhere">${(0, util_js_1.esc)(item.url)}</p><p>${({ pending: 'Ожидает', active: 'Загружается', paused: 'Приостановлено', failed: 'Ошибка — можно повторить', done: 'Сохранено' })[item.status]}</p>${item.detail ? `<p>${(0, util_js_1.esc)(item.detail)}</p>` : ''}</div>${['failed', 'paused'].includes(item.status) ? `<button class="btn btn-soft sm" data-retry="${(0, util_js_1.esc)(item.id)}">Повторить</button>` : ''}</div>`).join('') || '<p>Очередь пуста</p>';
+}
+async function runQueue() {
+    if (queueRunning || job)
+        return;
+    queueRunning = true;
+    try {
+        let item;
+        while ((item = queue.find(x => x.status === 'pending'))) {
+            item.status = 'active';
+            saveQueue();
+            const result = await runDownload(item.url);
+            item.status = result.cancelled ? 'paused' : result.failed ? 'failed' : 'done';
+            item.detail = message.slice(0, 400);
+            saveQueue();
+            if (result.cancelled)
+                break;
+        }
+    }
+    finally {
+        queueRunning = false;
+    }
+}
+function openDownloadQueue() {
+    queueModal = (0, ui_js_1.openModal)({ title: 'Очередь загрузок', wide: true, html: '<p>Одна ссылка на строку. После перезапуска нажмите «Продолжить». Уже сохранённые треки не дублируются.</p><textarea class="input" rows="4" data-queue-input aria-label="Ссылки на музыку"></textarea><div data-queue-items></div>', actions: [
+            { label: 'Закрыть' },
+            { label: 'Пауза', keep: true, onClick: () => { queue.forEach(x => { if (x.status === 'pending')
+                    x.status = 'paused'; }); if (phase !== 'saving')
+                    job?.abort(); saveQueue(); } },
+            { label: 'Очистить завершённые', keep: true, onClick: () => { queue = queue.filter(x => x.status !== 'done'); saveQueue(); } },
+            { label: 'Продолжить / добавить', primary: true, keep: true, onClick: api => {
+                    const input = api.el.querySelector('[data-queue-input]');
+                    for (const url of input.value.split(/\n/).map(x => x.trim()).filter(Boolean)) {
+                        if (queue.length >= 100)
+                            break;
+                        if (!queue.some(x => x.url === url && x.status !== 'done'))
+                            queue.push({ id: crypto.randomUUID(), url, status: 'pending' });
+                    }
+                    input.value = '';
+                    queue.forEach(x => { if (x.status === 'paused')
+                        x.status = 'pending'; });
+                    saveQueue();
+                    runQueue();
+                } }
+        ], onMount: api => { api.el.addEventListener('click', e => { const b = e.target.closest('[data-retry]'); if (!b)
+            return; const item = queue.find(x => x.id === b.dataset.retry); if (item) {
+            item.status = 'pending';
+            saveQueue();
+            runQueue();
+        } }); } });
+    paintQueue();
+}
 const forms = () => [...document.querySelectorAll('.link-import')];
 function markup() {
     const id = 'audio-link-' + (++formNumber);
-    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p></form>`;
+    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p><button class="btn btn-soft sm" type="button" data-link-queue>Очередь загрузок</button></form>`;
 }
 function paint() {
     for (const form of forms()) {
@@ -4839,108 +5104,15 @@ function bind(form) {
         if (job)
             return;
         lastURL = form.querySelector('input').value.trim();
-        const controller = new AbortController();
-        job = controller;
-        phase = 'download';
-        error = false;
-        received = total = 0;
-        message = 'Подключаюсь…';
-        paint();
-        let timedOut = false, timer, lastPaint = 0, album = false, completed = 0, added = 0, skipped = 0, failed = 0, missingCovers = 0;
-        const armTimer = () => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; controller.abort(); }, 120000); };
-        const savedMessage = () => (0, i18n_js_1.isEn)() ? `Saved: ${completed}` : `Сохранено: ${completed}`;
-        const onWait = seconds => { armTimer(); message = (0, i18n_js_1.isEn)() ? `SoundCloud limit. Retrying in ${seconds}s…` : `Пауза SoundCloud. Повтор через ${seconds} с…`; paint(); };
-        const onRetry = () => { armTimer(); message = (0, i18n_js_1.isEn)() ? 'Connection interrupted. Retrying download…' : 'Соединение прервалось. Повторяю загрузку…'; paint(); };
-        armTimer();
-        try {
-            const source = await (0, link_download_js_1.resolveAudioLink)(lastURL, { signal: controller.signal, onWait, onRetry });
-            album = source.kind === 'album';
-            let albumCover = null;
-            if (album && source.artwork) {
-                phase = 'artwork';
-                message = 'Загружаю обложку…';
-                paint();
-                albumCover = await (0, link_download_js_1.downloadArtwork)(source.artwork, { signal: controller.signal });
-            }
-            const entries = album ? source.tracks : [{ url: source.url }];
-            let albumBytes = 0;
-            for (const [index, entry] of entries.entries()) {
-                if (controller.signal.aborted)
-                    throw new DOMException('Cancelled', 'AbortError');
-                if (!entry.url) {
-                    failed++;
-                    continue;
-                }
-                armTimer();
-                const prefix = album ? `${index + 1}/${entries.length} · ` : '';
-                phase = 'download';
-                received = total = 0;
-                message = prefix + ((0, i18n_js_1.isEn)() ? 'Connecting…' : 'Подключаюсь…');
-                paint();
-                let artworkURL = null;
-                try {
-                    const file = await (0, link_download_js_1.downloadAudio)(entry.url, { signal: controller.signal, onWait, onRetry, onArtworkURL: url => { artworkURL = url; }, onProgress: (bytes, size) => {
-                            armTimer(); // Timeout means no progress, not a limit on a healthy slow download.
-                            received = bytes;
-                            total = size;
-                            if (Date.now() - lastPaint < 160)
-                                return;
-                            lastPaint = Date.now();
-                            message = prefix + (total ? `${(0, i18n_js_1.isEn)() ? 'Downloading' : 'Загрузка'}: ${Math.min(100, Math.round(received / total * 100))}%` : `${(0, i18n_js_1.isEn)() ? 'Downloaded' : 'Загружено'}: ${(received / 1048576).toFixed(1)} ${(0, i18n_js_1.isEn)() ? 'MB' : 'МБ'}`);
-                            paint();
-                        } });
-                    albumBytes += file.size;
-                    if (albumBytes > 1024 * 1024 * 1024)
-                        throw new Error('Альбом превышает 1 ГБ. Уже загруженные треки сохранены.');
-                    let coverBlob = albumCover;
-                    if (!coverBlob && artworkURL) {
-                        phase = 'artwork';
-                        message = prefix + ((0, i18n_js_1.isEn)() ? 'Downloading artwork…' : 'Загружаю обложку…');
-                        received = total = 0;
-                        paint();
-                        coverBlob = await (0, link_download_js_1.downloadArtwork)(artworkURL, { signal: controller.signal });
-                    }
-                    clearTimeout(timer);
-                    if (controller.signal.aborted)
-                        throw new DOMException('Cancelled', 'AbortError');
-                    phase = 'saving';
-                    message = prefix + ((0, i18n_js_1.isEn)() ? 'Saving to library…' : 'Сохраняю в медиатеку…');
-                    paint();
-                    const result = await (0, importer_js_1.importDownloadedAudio)(file, { coverBlob, albumInfo: album ? { title: source.title, artist: source.artist, position: entry.position } : null });
-                    completed++;
-                    result.added ? added++ : skipped++;
-                    if ((artworkURL || source.artwork) && !coverBlob)
-                        missingCovers++;
-                    message = result.coverUpdated ? 'Обложка сохранена' : result.added ? 'Трек добавлен в медиатеку' : 'Этот файл уже есть в медиатеке';
-                    if (artworkURL && !coverBlob)
-                        message = result.added ? 'Трек добавлен. Обложка временно недоступна.' : 'Трек уже есть. Обложка временно недоступна.';
-                }
-                catch (e) {
-                    if (!album || controller.signal.aborted || e.status === 429 || ['DOWNLOAD_NETWORK', 'DOWNLOAD_SERVICE', 'DOWNLOAD_BLOCKED'].includes(e.code) || phase === 'saving' || albumBytes > 1024 * 1024 * 1024)
-                        throw e;
-                    failed++;
-                }
-            }
-            if (album) {
-                message = (0, i18n_js_1.isEn)() ? `Album: added ${added}, already in library ${skipped}, unavailable ${failed}.` : `Альбом: добавлено ${added}, уже в медиатеке ${skipped}, недоступно ${failed}.`;
-                if (missingCovers)
-                    message += (0, i18n_js_1.isEn)() ? ` Without artwork: ${missingCovers}.` : ` Без обложки: ${missingCovers}.`;
-                error = failed > 0;
-            }
+        if (queue.length >= 100) {
+            (0, ui_js_1.toast)('В очереди уже 100 ссылок. Очистите завершённые загрузки.', 'info');
+            return;
         }
-        catch (e) {
-            error = e.name !== 'AbortError' || timedOut;
-            message = timedOut ? 'Загрузка заняла слишком много времени. Попробуйте ещё раз.' : e.name === 'AbortError' ? 'Загрузка отменена' : e instanceof TypeError ? (phase === 'saving' ? 'Не удалось обработать аудиофайл. Попробуйте добавить его с устройства.' : 'Не удалось установить соединение с источником аудио. Проверьте подключение.') : e.message;
-            if (album && completed)
-                message += ` ${savedMessage()}.`;
-        }
-        finally {
-            clearTimeout(timer);
-            job = null;
-            phase = '';
-            paint();
-        }
+        queue.push({ id: crypto.randomUUID(), url: lastURL, status: 'pending' });
+        saveQueue();
+        await runQueue();
     });
+    form.querySelector('[data-link-queue]').onclick = openDownloadQueue;
     form.querySelector('[data-link-cancel]').addEventListener('click', () => { if (phase !== 'saving')
         job?.abort(); });
     paint();
@@ -4956,6 +5128,112 @@ function openLinkImport() {
         return;
     }
     modal = (0, ui_js_1.openModal)({ title: 'Загрузить по ссылке', html: markup(), onMount: api => bind(api.el.querySelector('form')) });
+}
+async function runDownload(url) {
+    const controller = new AbortController();
+    job = controller;
+    phase = 'download';
+    error = false;
+    received = total = 0;
+    message = 'Подключаюсь…';
+    paint();
+    let timedOut = false, timer, lastPaint = 0, album = false, completed = 0, added = 0, skipped = 0, failed = 0, missingCovers = 0;
+    const armTimer = () => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; controller.abort(); }, 120000); };
+    const savedMessage = () => (0, i18n_js_1.isEn)() ? `Saved: ${completed}` : `Сохранено: ${completed}`;
+    const onWait = seconds => { armTimer(); message = (0, i18n_js_1.isEn)() ? `SoundCloud limit. Retrying in ${seconds}s…` : `Пауза SoundCloud. Повтор через ${seconds} с…`; paint(); };
+    const onRetry = () => { armTimer(); message = (0, i18n_js_1.isEn)() ? 'Connection interrupted. Retrying download…' : 'Соединение прервалось. Повторяю загрузку…'; paint(); };
+    armTimer();
+    try {
+        const source = await (0, link_download_js_1.resolveAudioLink)(url, { signal: controller.signal, onWait, onRetry });
+        album = source.kind === 'album';
+        let albumCover = null;
+        if (album && source.artwork) {
+            phase = 'artwork';
+            message = 'Загружаю обложку…';
+            paint();
+            albumCover = await (0, link_download_js_1.downloadArtwork)(source.artwork, { signal: controller.signal });
+        }
+        const entries = album ? source.tracks : [{ url: source.url }];
+        let albumBytes = 0;
+        for (const [index, entry] of entries.entries()) {
+            if (controller.signal.aborted)
+                throw new DOMException('Cancelled', 'AbortError');
+            if (!entry.url) {
+                failed++;
+                continue;
+            }
+            armTimer();
+            const prefix = album ? `${index + 1}/${entries.length} · ` : '';
+            phase = 'download';
+            received = total = 0;
+            message = prefix + ((0, i18n_js_1.isEn)() ? 'Connecting…' : 'Подключаюсь…');
+            paint();
+            let artworkURL = null;
+            try {
+                const file = await (0, link_download_js_1.downloadAudio)(entry.url, { signal: controller.signal, onWait, onRetry, onArtworkURL: url => { artworkURL = url; }, onProgress: (bytes, size) => {
+                        armTimer(); // Timeout means no progress, not a limit on a healthy slow download.
+                        received = bytes;
+                        total = size;
+                        if (Date.now() - lastPaint < 160)
+                            return;
+                        lastPaint = Date.now();
+                        message = prefix + (total ? `${(0, i18n_js_1.isEn)() ? 'Downloading' : 'Загрузка'}: ${Math.min(100, Math.round(received / total * 100))}%` : `${(0, i18n_js_1.isEn)() ? 'Downloaded' : 'Загружено'}: ${(received / 1048576).toFixed(1)} ${(0, i18n_js_1.isEn)() ? 'MB' : 'МБ'}`);
+                        paint();
+                    } });
+                albumBytes += file.size;
+                if (albumBytes > 1024 * 1024 * 1024)
+                    throw new Error('Альбом превышает 1 ГБ. Уже загруженные треки сохранены.');
+                let coverBlob = albumCover;
+                if (!coverBlob && artworkURL) {
+                    phase = 'artwork';
+                    message = prefix + ((0, i18n_js_1.isEn)() ? 'Downloading artwork…' : 'Загружаю обложку…');
+                    received = total = 0;
+                    paint();
+                    coverBlob = await (0, link_download_js_1.downloadArtwork)(artworkURL, { signal: controller.signal });
+                }
+                clearTimeout(timer);
+                if (controller.signal.aborted)
+                    throw new DOMException('Cancelled', 'AbortError');
+                phase = 'saving';
+                message = prefix + ((0, i18n_js_1.isEn)() ? 'Saving to library…' : 'Сохраняю в медиатеку…');
+                paint();
+                const result = await (0, importer_js_1.importDownloadedAudio)(file, { coverBlob, albumInfo: album ? { title: source.title, artist: source.artist, position: entry.position } : null });
+                completed++;
+                result.added ? added++ : skipped++;
+                if ((artworkURL || source.artwork) && !coverBlob)
+                    missingCovers++;
+                message = result.coverUpdated ? 'Обложка сохранена' : result.added ? 'Трек добавлен в медиатеку' : 'Этот файл уже есть в медиатеке';
+                if (artworkURL && !coverBlob)
+                    message = result.added ? 'Трек добавлен. Обложка временно недоступна.' : 'Трек уже есть. Обложка временно недоступна.';
+            }
+            catch (e) {
+                if (!album || controller.signal.aborted || e.status === 429 || ['DOWNLOAD_NETWORK', 'DOWNLOAD_SERVICE', 'DOWNLOAD_BLOCKED'].includes(e.code) || phase === 'saving' || albumBytes > 1024 * 1024 * 1024)
+                    throw e;
+                failed++;
+            }
+        }
+        if (album) {
+            message = (0, i18n_js_1.isEn)() ? `Album: added ${added}, already in library ${skipped}, unavailable ${failed}.` : `Альбом: добавлено ${added}, уже в медиатеке ${skipped}, недоступно ${failed}.`;
+            if (missingCovers)
+                message += (0, i18n_js_1.isEn)() ? ` Without artwork: ${missingCovers}.` : ` Без обложки: ${missingCovers}.`;
+            error = failed > 0;
+        }
+    }
+    catch (e) {
+        error = e.name !== 'AbortError' || timedOut;
+        if (error)
+            (0, diagnostics_js_1.recordDiagnostic)('download-failed');
+        message = timedOut ? 'Загрузка заняла слишком много времени. Попробуйте ещё раз.' : e.name === 'AbortError' ? 'Загрузка отменена' : e instanceof TypeError ? (phase === 'saving' ? 'Не удалось обработать аудиофайл. Попробуйте добавить его с устройства.' : 'Не удалось установить соединение с источником аудио. Проверьте подключение.') : e.message;
+        if (album && completed)
+            message += ` ${savedMessage()}.`;
+    }
+    finally {
+        clearTimeout(timer);
+        job = null;
+        phase = '';
+        paint();
+    }
+    return { failed: error, cancelled: controller.signal.aborted && !timedOut };
 }
 
 };
@@ -5138,10 +5416,12 @@ function activeLine(lines, t) {
 };
 defs["lyrics-align.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.localAlignmentEnabled = exports.localAlignmentBusy = exports.canAlignLocally = void 0;
+exports.localAlignmentEnabled = exports.localAlignmentBusy = exports.canAlignLocally = exports.alignmentProgress = void 0;
 exports.cancelLocalAlignment = cancelLocalAlignment;
 exports.toggleLocalAlignment = toggleLocalAlignment;
 exports.refineCurrentLyrics = refineCurrentLyrics;
+const lyrics_timing_js_1 = require("./lyrics-timing.js");
+const diagnostics_js_1 = require("./diagnostics.js");
 const lyrics_connection_js_1 = require("./lyrics-connection.js");
 const lyrics_auto_js_1 = require("./lyrics-auto.js");
 const player_js_1 = require("./player.js");
@@ -5151,6 +5431,20 @@ const ui_js_1 = require("./ui.js");
 let enabled = localStorage.getItem('puro-local-alignment') === '1';
 let busy = false, generation = 0;
 const attempted = new WeakMap();
+let progress = '', progressTrack = null;
+const alignmentProgress = track => busy && track === progressTrack ? progress : '';
+exports.alignmentProgress = alignmentProgress;
+function updateProgress(data) {
+    if (!busy)
+        return;
+    const labels = { prepare: 'Подготовка аудио', model: 'Загрузка модели распознавания', vocals: 'Отделение вокала (первый запуск включает подготовку модели)', recognize: 'Распознавание слов', refine: 'Уточнение таймкодов (первая загрузка модели может занять время)' };
+    if (!labels[data?.stage])
+        return;
+    progress = labels[data.stage] + (Number.isFinite(data.percent) ? ` · ${Math.max(0, Math.min(100, data.percent))}%` : '…');
+    (0, state_js_1.emit)('alignment-progress-ui', progressTrack);
+}
+(0, state_js_1.on)('alignment-progress', updateProgress);
+window.PuroDesktop?.onAlignmentProgress?.(updateProgress);
 const canAlignLocally = () => !!(0, lyrics_connection_js_1.alignmentAPI)()?.alignLyrics;
 exports.canAlignLocally = canAlignLocally;
 const localAlignmentBusy = () => busy;
@@ -5223,6 +5517,8 @@ async function processCurrent() {
     if (!(0, exports.canAlignLocally)() || !enabled || busy || lyrics?.type !== 'plain' || lyrics.source !== 'genius' || attempted.get(track) === lyrics.text)
         return;
     busy = true;
+    progressTrack = track;
+    progress = 'Подготовка аудио…';
     (0, state_js_1.emit)('alignment-state');
     attempted.set(track, lyrics.text);
     const revision = track._lyRevision || 0, token = generation;
@@ -5253,6 +5549,7 @@ async function processCurrent() {
         (0, ui_js_1.toast)('Текст синхронизирован', 'info');
     }
     catch (error) {
+        (0, diagnostics_js_1.recordDiagnostic)('alignment-failed');
         if (valid())
             (0, ui_js_1.toast)(error.message || 'Не удалось синхронизировать текст', 'warn', 6000);
     }
@@ -5279,6 +5576,8 @@ async function refineCurrentLyrics() {
     if (!(0, lyrics_connection_js_1.alignmentAPI)()?.forceAlign || busy || lyrics?.type !== 'synced')
         return;
     busy = true;
+    progressTrack = track;
+    progress = 'Подготовка аудио…';
     (0, state_js_1.emit)('alignment-state');
     const token = generation, revision = track._lyRevision || 0;
     const valid = () => generation === token && state_js_1.state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
@@ -5287,7 +5586,8 @@ async function refineCurrentLyrics() {
         const audio = await wavFor(track, valid);
         if (!audio || !valid())
             return;
-        const result = await (0, lyrics_connection_js_1.alignmentAPI)().forceAlign({ ...audio, lines: lyrics.lines });
+        const adjusted = lyrics.lines.map(line => ({ ...line, t: Math.max(0, (0, lyrics_timing_js_1.audioTime)(track, line.t)), ...(line.words ? { words: line.words.map(word => ({ ...word, t: Math.max(0, (0, lyrics_timing_js_1.audioTime)(track, word.t)), ...(Number.isFinite(word.b) ? { b: (0, lyrics_timing_js_1.audioTime)(track, word.b) } : {}) })) } : {}) }));
+        const result = await (0, lyrics_connection_js_1.alignmentAPI)().forceAlign({ ...audio, lines: adjusted });
         if (!valid())
             return;
         if (result.error)
@@ -5305,6 +5605,7 @@ async function refineCurrentLyrics() {
         (0, ui_js_1.toast)(changed ? 'Таймкоды уточнены' : 'Более уверенные таймкоды не найдены', 'info');
     }
     catch (error) {
+        (0, diagnostics_js_1.recordDiagnostic)('alignment-failed');
         if (valid())
             (0, ui_js_1.toast)(error.message || 'Уточнение недоступно', 'warn', 6000);
     }
@@ -5436,10 +5737,10 @@ function toLyrics(d) {
     if (d.syncedLyrics) {
         const p = (0, lrc_js_1.parseLrc)(d.syncedLyrics);
         if (p.synced)
-            return { type: 'synced', lines: p.lines, source: 'lrclib', ref: d.id, sure: !!d._sure };
+            return { type: 'synced', lines: p.lines, source: 'lrclib', sourceDuration: Number(d.duration) || null, ref: d.id, sure: !!d._sure };
     }
     if (d.plainLyrics && d.plainLyrics.trim())
-        return { type: 'plain', text: d.plainLyrics.trim(), source: 'lrclib', ref: d.id, sure: !!d._sure };
+        return { type: 'plain', text: d.plainLyrics.trim(), source: 'lrclib', sourceDuration: Number(d.duration) || null, ref: d.id, sure: !!d._sure };
     return null;
 }
 async function getJSON(url, ms = 4000, signal) { return (0, lyrics_http_js_1.lyricsJSON)(url, { signal, timeout: Math.min(ms, 4000) }); }
@@ -5667,13 +5968,14 @@ function rawLyrics(t) {
         return '';
     if (ly.type === 'plain')
         return ly.text;
+    const corrected = s => Math.max(0, s * (t._timing?.scale || 1) + (t._timing?.off || 0));
     const f = s => `[${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).toFixed(2).padStart(5, '0')}]`;
     return ly.lines.map(line => {
         let text = line.text;
         if (line.words?.length && line.words.map(word => word.text).join(' ') === text.trim().replace(/\s+/g, ' ')) {
-            text = line.words.map(word => f(word.t).replace('[', '<').replace(']', '>') + word.text).join(' ');
+            text = line.words.map(word => f(corrected(word.t)).replace('[', '<').replace(']', '>') + word.text).join(' ');
         }
-        return f(line.t) + text;
+        return f(corrected(line.t)) + text;
     }).join('\n');
 }
 async function setManualLyrics(t, text) {
@@ -5681,6 +5983,9 @@ async function setManualLyrics(t, text) {
     t._lyRevision = (t._lyRevision || 0) + 1;
     text = String(text || '').trim();
     await (0, db_js_1.lySet)('manual:' + t.id, { text, at: Date.now() });
+    t._timing = { off: 0, scale: 1 };
+    t._timingLoaded = true;
+    await (0, db_js_1.lySet)('off:' + t.id, { ...t._timing, at: Date.now() });
     t._manualChecked = true;
     t._ly = undefined;
     t.lyrics = text ? lyFromText(text) : null;
@@ -5957,7 +6262,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.16.2/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.17.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -6051,6 +6356,21 @@ async function request(route, payload) {
         throw new Error('Другая песня уже синхронизируется');
     const job = { id: crypto.randomUUID(), token, controller: new AbortController() };
     active = job;
+    let polling = false;
+    const timer = setInterval(async () => {
+        if (polling || active !== job)
+            return;
+        polling = true;
+        try {
+            const r = await fetch(endpoint + '/progress', { headers: { Authorization: 'Bearer ' + job.token, 'X-Puro-Job': job.id }, credentials: 'omit', signal: AbortSignal.any([job.controller.signal, AbortSignal.timeout(3000)]) });
+            if (r.ok && active === job)
+                (0, state_js_1.emit)('alignment-progress', await r.json());
+        }
+        catch { }
+        finally {
+            polling = false;
+        }
+    }, 1000);
     try {
         const { wav, ...metadata } = payload;
         const json = new TextEncoder().encode(JSON.stringify(metadata));
@@ -6076,6 +6396,7 @@ async function request(route, payload) {
         throw new Error('Соединение с Windows-приложением потеряно. Откройте приложение и подключитесь снова в настройках.');
     }
     finally {
+        clearInterval(timer);
         if (active === job)
             active = null;
     }
@@ -6224,7 +6545,9 @@ function pickBest(list, duration, variant = '') {
     const difference = x => knownDuration && Number(x.duration) > 0 ? Math.abs(x.duration - duration) : Infinity;
     const sorted = list.filter(Boolean).slice().sort((a, b) => (b._sure ? 1 : 0) - (a._sure ? 1 : 0) || (a._rank || 0) - (b._rank || 0) || difference(a) - difference(b));
     const timingFits = x => difference(x) <= 4 && recordingVariant(x.trackName || '') === variant;
-    const timed = sorted.find(x => {
+    // All accepted records already match artist/title. Prefer the actual recording length
+    // before the query's artist ordering when choosing timestamps.
+    const timed = sorted.slice().sort((a, b) => difference(a) - difference(b)).find(x => {
         if (!x.syncedLyrics || !timingFits(x))
             return false;
         const parsed = (0, lrc_js_1.parseLrc)(x.syncedLyrics);
@@ -6297,7 +6620,8 @@ async function searchLyrics({ candidates, duration = 0, album = '', variant = ''
         const first = cands.find(c => c.artist);
         if (first)
             await request('get', { artist_name: first.artist, track_name: first.title, ...(duration > 0 ? { duration: String(Math.round(duration)) } : {}), ...(album ? { album_name: album } : {}) });
-        if (best())
+        const canFinish = record => record && record._sure && (!record.syncedLyrics || Math.abs(Number(record.duration) - duration) <= 1);
+        if (canFinish(best()))
             return response();
         const jobs = [], seen = new Set();
         const add = (params, infer = false) => { const key = new URLSearchParams(params).toString(); if (!seen.has(key)) {
@@ -6322,7 +6646,7 @@ async function searchLyrics({ candidates, duration = 0, album = '', variant = ''
             while (next < Math.min(jobs.length, 10) && !ctl.signal.aborted) {
                 // Only a verified artist match can finish early. Inferred matches
                 // need the remaining title queries to rule out ambiguity.
-                if (best()?._sure)
+                if (canFinish(best()))
                     return;
                 await jobs[next++]();
             }
@@ -6335,6 +6659,117 @@ async function searchLyrics({ candidates, duration = 0, album = '', variant = ''
         ctl.abort();
         signal?.removeEventListener('abort', cancel);
     }
+}
+
+};
+defs["lyrics-timing.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.audioTime = exports.lyricTime = void 0;
+exports.timingFromAnchors = timingFromAnchors;
+exports.loadTiming = loadTiming;
+exports.openLyricsTiming = openLyricsTiming;
+const lyrics_http_js_1 = require("./lyrics-http.js");
+const db_js_1 = require("./db.js");
+const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
+const player_js_1 = require("./player.js");
+const util_js_1 = require("./util.js");
+function timingFromAnchors(a, b) {
+    if (![a.lyric, a.audio, b.lyric, b.audio].every(Number.isFinite) || b.lyric - a.lyric < 15 || b.audio <= a.audio)
+        throw new Error('Выберите две строки с интервалом не менее 15 секунд и укажите время их начала в аудио.');
+    const scale = (b.audio - a.audio) / (b.lyric - a.lyric), off = a.audio - a.lyric * scale;
+    if (scale < .5 || scale > 2 || a.audio < 0 || b.audio < 0)
+        throw new Error('Слишком большая разница. Проверьте выбранные строки и время.');
+    return { scale, off };
+}
+async function loadTiming(track) {
+    if (track._timingLoaded)
+        return;
+    track._timingLoaded = true;
+    const timing = await (0, db_js_1.lyGet)('off:' + track.id);
+    track._timing = { off: Number.isFinite(timing?.off) ? timing.off : 0, scale: Number.isFinite(timing?.scale) && timing.scale >= .5 && timing.scale <= 2 ? timing.scale : 1 };
+    (0, state_js_1.emit)('lyrics-timing', track);
+}
+const lyricTime = (track, time) => (time - (track?._timing?.off || 0)) / (track?._timing?.scale || 1);
+exports.lyricTime = lyricTime;
+const audioTime = (track, time) => time * (track?._timing?.scale || 1) + (track?._timing?.off || 0);
+exports.audioTime = audioTime;
+function openLyricsTiming(track) {
+    const lines = track?.lyrics?.lines?.filter(l => l.text);
+    if (!lines?.length)
+        return;
+    const options = lines.map((l, i) => `<option value="${i}">${(0, util_js_1.fmtTime)(l.t)} · ${(0, util_js_1.esc)(l.text)}</option>`).join('');
+    const field = (k, title) => `<label class="sm-field wide"><span>${title}</span><select class="input" data-line="${k}">${options}</select></label><label class="sm-field"><span>Начало строки в аудио, секунды</span><input class="input" type="number" min="0" step="0.01" data-time="${k}" value="0"></label><div class="row-btns"><button class="btn btn-soft sm" data-preview="${k}">Прослушать перед строкой</button><button class="btn btn-soft sm" data-now="${k}">Взять текущее время</button></div>`;
+    (0, ui_js_1.openModal)({ title: 'Настроить синхронизацию', wide: true, html: `<p>Если отставание растёт: выберите строку ближе к началу и строку ближе к концу. Укажите, когда каждая реально начинается в аудио. Поправка сохраняется только для этого файла.</p><p data-source-duration></p><button class="btn btn-soft sm" data-duration-fit hidden>Подогнать по длительности записи</button><div class="sm-form">${field('a', 'Ранняя строка')}${field('b', 'Поздняя строка')}</div>`, actions: [
+            { label: 'Сбросить', keep: true, onClick: async (api) => { try {
+                    const timing = { off: 0, scale: 1 };
+                    await (0, db_js_1.lySetChecked)('off:' + track.id, { ...timing, at: Date.now() });
+                    track._timing = timing;
+                    (0, state_js_1.emit)('lyrics-timing', track);
+                    api.close();
+                }
+                catch {
+                    (0, ui_js_1.toast)('Не удалось сохранить поправку', 'warn');
+                } } },
+            { label: 'Отмена' },
+            { label: 'Сохранить', primary: true, keep: true, onClick: async (api) => {
+                    const anchor = k => ({ lyric: lines[+api.el.querySelector(`[data-line="${k}"]`).value].t, audio: Number(api.el.querySelector(`[data-time="${k}"]`).value) });
+                    try {
+                        const timing = timingFromAnchors(anchor('a'), anchor('b'));
+                        if (track.duration && anchor('b').audio > track.duration)
+                            throw new Error('Время выходит за длительность песни');
+                        await (0, db_js_1.lySetChecked)('off:' + track.id, { ...timing, at: Date.now() });
+                        track._timing = timing;
+                        (0, state_js_1.emit)('lyrics-timing', track);
+                        api.close();
+                        (0, ui_js_1.toast)('Синхронизация сохранена');
+                    }
+                    catch (e) {
+                        (0, ui_js_1.toast)(e.message, 'warn');
+                    }
+                } }
+        ], onMount: api => {
+            const showDuration = () => {
+                const source = track.lyrics?.sourceDuration, actual = track.duration;
+                if (!Number.isFinite(source) || !actual || Math.abs(source - actual) < .75)
+                    return;
+                const label = api.el.querySelector('[data-source-duration]');
+                label.textContent = `Длительность записи в базе: ${source.toFixed(1)} с; ваш файл: ${actual.toFixed(1)} с. Подгонка по длительности — приблизительная: она не учитывает разное вступление или обрезанный конец. Точнее задать две точки ниже.`;
+                const button = api.el.querySelector('[data-duration-fit]');
+                button.hidden = false;
+                button.onclick = () => {
+                    const factor = actual / source;
+                    for (const k of ['a', 'b'])
+                        api.el.querySelector(`[data-time="${k}"]`).value = (lines[+api.el.querySelector(`[data-line="${k}"]`).value].t * factor).toFixed(2);
+                    (0, ui_js_1.toast)('Время рассчитано. Проверьте две точки и нажмите «Сохранить».', 'info');
+                };
+            };
+            showDuration();
+            // Old cache entries predate sourceDuration. Read metadata only; never replace the user's lyrics.
+            if (track.lyrics?.source === 'lrclib' && !track.lyrics.sourceDuration && Number.isInteger(track.lyrics.ref)) {
+                const lyrics = track.lyrics;
+                (0, lyrics_http_js_1.lyricsJSON)('https://lrclib.net/api/get/' + lyrics.ref, { timeout: 5000 }).then(result => {
+                    if (track.lyrics === lyrics && api.el.isConnected && Number.isFinite(result.data?.duration)) {
+                        lyrics.sourceDuration = result.data.duration;
+                        showDuration();
+                    }
+                }).catch(() => { });
+            }
+            api.el.querySelector('[data-line="b"]').value = String(lines.length - 1);
+            for (const k of ['a', 'b']) {
+                const select = api.el.querySelector(`[data-line="${k}"]`), input = api.el.querySelector(`[data-time="${k}"]`);
+                const set = () => { input.value = (0, exports.audioTime)(track, lines[+select.value].t).toFixed(2); };
+                set();
+                select.onchange = set;
+                api.el.querySelector(`[data-preview="${k}"]`).onclick = () => { if ((0, player_js_1.current)() !== track)
+                    return (0, ui_js_1.toast)('Сначала включите этот трек', 'info'); (0, player_js_1.seek)(Math.max(0, Number(input.value) - 4)); if (player_js_1.audio.paused)
+                    (0, player_js_1.toggle)(); };
+                api.el.querySelector(`[data-now="${k}"]`).onclick = () => { if ((0, player_js_1.current)() === track)
+                    input.value = player_js_1.audio.currentTime.toFixed(2);
+                else
+                    (0, ui_js_1.toast)('Сначала включите этот трек', 'info'); };
+            }
+        } });
 }
 
 };
@@ -6683,15 +7118,36 @@ async function showStorage() {
         body.textContent = error.message || 'Не удалось прочитать размер данных';
     }
 }
+const updatePending = new Map();
+let updateSeq = 0;
+window.__puroUpdateReply = (id, value) => { const resolve = updatePending.get(id); if (resolve) {
+    updatePending.delete(id);
+    resolve(value);
+} };
+const nativeUpdate = method => new Promise(resolve => {
+    const id = 'u' + (++updateSeq);
+    const timer = setTimeout(() => { updatePending.delete(id); resolve({ error: 'Нет ответа от службы обновлений. Попробуйте позже.' }); }, method === 'installUpdate' ? 20 * 60 * 1000 : 60000);
+    updatePending.set(id, value => { clearTimeout(timer); resolve(value); });
+    try {
+        window.PuroNative[method](id);
+    }
+    catch {
+        clearTimeout(timer);
+        updatePending.delete(id);
+        resolve({ error: 'Обновление недоступно' });
+    }
+});
+const updateAPI = () => window.PuroDesktop?.checkUpdate ? window.PuroDesktop : window.PuroNative?.checkUpdate ? { checkUpdate: () => nativeUpdate('checkUpdate'), installUpdate: () => nativeUpdate('installUpdate') } : null;
 let checking = false;
 async function checkAppUpdate(silent = false) {
-    if (!window.PuroDesktop?.checkUpdate || checking)
+    const api = updateAPI();
+    if (!api || checking)
         return;
     checking = true;
     try {
         if (!silent)
             (0, ui_js_1.toast)('Проверяю обновления…', 'info');
-        const result = await window.PuroDesktop.checkUpdate();
+        const result = await api.checkUpdate();
         if (result.error)
             throw new Error(result.error);
         if (result.current) {
@@ -6702,7 +7158,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.16.2. Профиль и музыка сохранятся. После скачивания откроется установщик, а плеер закроется.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.17.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -6711,7 +7167,7 @@ async function checkAppUpdate(silent = false) {
                         button.disabled = true;
                         button.textContent = 'Скачивание и проверка…';
                         try {
-                            const reply = await window.PuroDesktop.installUpdate();
+                            const reply = await api.installUpdate();
                             if (reply.error)
                                 throw new Error(reply.error);
                             modal.close();
@@ -7083,6 +7539,7 @@ exports.setPane = setPane;
 exports.openNP = openNP;
 exports.closeNP = closeNP;
 exports.initPlayerUI = initPlayerUI;
+const lyrics_timing_js_1 = require("./lyrics-timing.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
 const translate_js_1 = require("./translate.js");
 const player_js_1 = require("./player.js");
@@ -7274,6 +7731,8 @@ function renderLyrics(t) {
     lyBox.scrollTop = 0;
     lyBox.classList.remove('plain');
     curOff = 0;
+    if (t)
+        (0, lyrics_timing_js_1.loadTiming)(t);
     if (!ly) {
         const loading = t && t._ly === 'loading';
         const missing = t?._ly === 'offline' ? 'Для поиска текста нужен интернет' : t?._ly === 'error' ? 'Поиск текста временно недоступен' : 'Текст не найден';
@@ -7291,11 +7750,11 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${(0, util_js_1.esc)(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `${(0, lyrics_align_js_1.canAlignLocally)() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p>${(0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
-    lyBox.innerHTML = `${(0, lyrics_align_js_1.canAlignLocally)() ? ((0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
+    lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p><button class="btn btn-soft sm" data-ly="timing">Настроить синхронизацию</button>${ly.sourceDuration && Math.abs(ly.sourceDuration - t.duration) > 1 && (!t._timing || t._timing.scale === 1 && !t._timing.off) ? '<p class="hint">Длительность записи отличается от версии текста. Если строки отстают, настройте синхронизацию.</p>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() ? ((0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
         ? `<p class="ly" data-i="${i}">${(0, util_js_1.esc)(l.text).trim().split(/\s+/).map(w => `<span class="w">${w}</span>`).join(' ')}${trLine(i)}</p>`
         : `<p class="ly gap" data-i="${i}"><span class="dots"><i></i><i></i><i></i></span></p>`).join('')}<div class="ly-pad"></div>`;
     lyEls = [...lyBox.querySelectorAll('.ly')];
@@ -7338,7 +7797,7 @@ function wordTimes(i) {
 function updateLyrics(t, force) {
     if (lyType !== 'synced' || !lines.length)
         return;
-    t -= curOff;
+    t = (0, lyrics_timing_js_1.lyricTime)((0, player_js_1.current)(), t);
     const idx = (0, lrc_js_1.activeLine)(lines, t + 0.12);
     if (idx !== lastIdx || force) {
         lastIdx = idx;
@@ -7375,6 +7834,8 @@ function updateLyrics(t, force) {
 }
 ['wheel', 'touchmove'].forEach(ev => lyBox.addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
 lyBox.addEventListener('click', e => {
+    if (e.target.closest('[data-ly="timing"]'))
+        return (0, lyrics_timing_js_1.openLyricsTiming)((0, player_js_1.current)());
     if (e.target.closest('[data-ly="edit"]')) {
         editLyrics();
         return;
@@ -7385,7 +7846,7 @@ lyBox.addEventListener('click', e => {
     const l = lines[+p.dataset.i];
     if (!l)
         return;
-    (0, player_js_1.seek)(l.t);
+    (0, player_js_1.seek)((0, lyrics_timing_js_1.audioTime)((0, player_js_1.current)(), l.t));
     userScrollUntil = 0;
     if (player_js_1.audio.paused)
         (0, player_js_1.toggle)();
@@ -7782,15 +8243,22 @@ lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="l
     (0, lyrics_align_js_1.toggleLocalAlignment)(); });
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="refine"]'))
     (0, lyrics_align_js_1.refineCurrentLyrics)(); });
+(0, state_js_1.on)('alignment-progress-ui', track => { const el = lyBox.querySelector('[data-alignment-progress]'); if (el && track === (0, player_js_1.current)())
+    el.textContent = (0, lyrics_align_js_1.alignmentProgress)(track); });
 (0, state_js_1.on)('alignment-state', () => { if ((0, player_js_1.current)())
     renderLyrics((0, player_js_1.current)()); });
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="cancel-align"]'))
     (0, lyrics_align_js_1.cancelLocalAlignment)(); });
+(0, state_js_1.on)('lyrics-timing', t => { if (t === (0, player_js_1.current)()) {
+    renderLyrics(t);
+    updateLyrics(player_js_1.audio.currentTime, true);
+} });
 
 };
 defs["player.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sleepState = exports.isPlaying = exports.normInfo = exports.current = exports.eqGains = exports.EQ_PRESETS = exports.EQ_BANDS = exports.getAnalyser = exports.P = exports.audio = void 0;
+exports.restorePlayback = restorePlayback;
 exports.playList = playList;
 exports.playTrackInQueue = playTrackInQueue;
 exports.toggle = toggle;
@@ -8048,6 +8516,54 @@ exports.audio.addEventListener('timeupdate', () => {
     else if (tr > 0 && left <= tr && exports.audio.duration > tr * 3 && !sleepEndOfTrack)
         crossfade(tr);
 });
+// Persist identifiers only: object URLs expire between sessions.
+const SESSION_KEY = 'puro-playback-v1';
+let restoringSession = false, sessionSavedAt = 0;
+function saveSession() {
+    if (restoringSession || !(0, exports.current)())
+        return;
+    try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ queue: exports.P.queue, orig: exports.P.orig, idx: exports.P.idx,
+            position: exports.audio.currentTime || 0, shuffle: exports.P.shuffle, repeat: exports.P.repeat }));
+    }
+    catch { }
+}
+function restorePlayback() {
+    if ((0, exports.current)())
+        return false;
+    let saved;
+    try {
+        saved = JSON.parse(localStorage.getItem(SESSION_KEY));
+    }
+    catch {
+        return false;
+    }
+    if (!Array.isArray(saved?.queue) || !(0, state_js_1.getTrack)(saved.queue[saved.idx]))
+        return false;
+    restoringSession = true;
+    const id = saved.queue[saved.idx];
+    exports.P.idx = saved.queue.slice(0, saved.idx).filter(id => (0, state_js_1.getTrack)(id)).length;
+    exports.P.queue = saved.queue.filter(id => (0, state_js_1.getTrack)(id));
+    exports.P.orig = Array.isArray(saved.orig) ? saved.orig.filter(id => (0, state_js_1.getTrack)(id)) : null;
+    exports.P.shuffle = !!saved.shuffle;
+    exports.P.repeat = ['off', 'one', 'all'].includes(saved.repeat) ? saved.repeat : 'off';
+    const position = Math.max(0, Number(saved.position) || 0);
+    const restorePosition = () => { if ((0, exports.current)()?.id === id && Number.isFinite(exports.audio.duration))
+        exports.audio.currentTime = Math.min(position, Math.max(0, exports.audio.duration - .1)); };
+    exports.audio.addEventListener('loadedmetadata', restorePosition, { once: true });
+    load(false);
+    restoringSession = false;
+    return true;
+}
+exports.audio.addEventListener('timeupdate', () => { if (Date.now() - sessionSavedAt > 5000) {
+    saveSession();
+    sessionSavedAt = Date.now();
+} });
+exports.audio.addEventListener('pause', saveSession);
+(0, state_js_1.on)('queue', saveSession);
+addEventListener('pagehide', saveSession);
+document.addEventListener('visibilitychange', () => { if (document.hidden)
+    saveSession(); });
 let counted = false;
 function load(autoplay = true, { fadeIn = 0 } = {}) {
     const t = (0, exports.current)();
@@ -10781,6 +11297,7 @@ exports.settingsView = settingsView;
 exports.duplicatesView = duplicatesView;
 exports.fixView = fixView;
 exports.sidebarPlaylists = sidebarPlaylists;
+const diagnostics_js_1 = require("./diagnostics.js");
 const lyrics_connection_js_1 = require("./lyrics-connection.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
 const state_js_1 = require("./state.js");
@@ -10887,7 +11404,7 @@ function trackRow(t, i, lid, o = {}) {
       ${o.cover ? `<div class="row-cover">${(0, exports.cov)(t.cover, t._albumKey || t.id)}<span class="row-cover-ov"><span class="eq"><i></i><i></i><i></i></span>${(0, icons_js_1.icon)('play')}</span></div>`
         : `<span class="num">${i + 1}</span><span class="eq"><i></i><i></i><i></i></span><span class="row-play">${(0, icons_js_1.icon)('play')}</span>`}
     </div>
-    <div class="row-main"><div class="row-title">${(0, util_js_1.esc)(t.title)}</div><div class="row-artist">${(0, exports.artistLinks)((0, exports.artistsOf)(t))}</div></div>
+    <div class="row-main"><div class="row-title">${(0, util_js_1.esc)(t.title)}</div><div class="row-artist">${(0, exports.artistLinks)((0, exports.artistsOf)(t))} <small class="track-availability">· ${(0, diagnostics_js_1.availability)(t)}</small></div></div>
     <div class="row-album">${t.album ? (0, exports.albumLink)(t) : '—'}</div>
     <button class="icon-btn row-del" data-action="delete-track" data-id="${(0, util_js_1.esc)(t.id)}" aria-label="Удалить песню" title="Удалить песню">${(0, icons_js_1.icon)('trash')}</button>
     <button class="icon-btn like ${state_js_1.state.likes.has(t.id) ? 'on' : ''}" data-action="like" data-id="${(0, util_js_1.esc)(t.id)}" aria-label="Нравится">${(0, icons_js_1.icon)(state_js_1.state.likes.has(t.id) ? 'heart-fill' : 'heart')}</button>
@@ -11387,8 +11904,10 @@ function settingsView() {
 
       <h2 class="sg-title">Приложение</h2>
       <div class="settings">
+        ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
+        ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${window.PuroDesktop?.checkUpdate ? srow('Обновления Windows', 'Версия 1.16.2. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.17.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}

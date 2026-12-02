@@ -18,6 +18,7 @@ function startBridge({ run, port = PORT, origin = 'https://purocielo.github.io' 
     }
     if (req.method === 'GET' && req.url === '/session') return reply(200, { protocol: 1, token });
     if (req.headers.authorization !== `Bearer ${token}`) return reply(401, { error: 'Подключитесь к Windows-приложению снова' });
+    if (req.method === 'GET' && req.url === '/progress') return reply(200, jobs.get(req.headers['x-puro-job'])?.progress || { stage: 'prepare' });
     if (req.method !== 'POST' || !['/align', '/refine', '/cancel'].includes(req.url)) return reply(404, { error: 'Неизвестная операция' });
     const id = req.headers['x-puro-job'];
     if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(id)) return reply(400, { error: 'Некорректный запрос' });
@@ -41,7 +42,7 @@ function startBridge({ run, port = PORT, origin = 'https://purocielo.github.io' 
       const metadata = JSON.parse(body.subarray(4, length + 4).toString('utf8'));
       const payload = { text: metadata.text, duration: metadata.duration, lines: metadata.lines, wav: body.subarray(length + 4) };
       controller.signal.throwIfAborted();
-      const lines = await run(req.url === '/refine', payload, controller.signal);
+      const lines = await run(req.url === '/refine', payload, controller.signal, progress => { controller.progress = progress; });
       controller.signal.throwIfAborted();
       reply(200, { lines });
     } catch (error) { reply(400, { error: controller.signal.aborted ? 'Обработка отменена' : error.message }); }

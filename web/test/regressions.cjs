@@ -7,7 +7,7 @@ const root = path.resolve(process.env.PURO_TEST_ROOT || path.join(__dirname, '..
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  if (pathname === '/__fixture') { res.setHeader('content-type', 'text/html'); res.end('<button id="open">Open mini player</button><div id="toasts"></div>'); return; }
+  if (pathname === '/__fixture') { res.setHeader('content-type', 'text/html'); res.end('<button id="open">Open mini player</button><div id="toasts"></div><div id="modal-root"></div><div id="menu-root"></div>'); return; }
   if (pathname === '/__genius-123.js') { res.setHeader('content-type', 'text/javascript'); res.end(`document.write("<div class='rg_embed_body'>One<br>Two<br>Three<br>Four</div><div class='rg_embed_footer'></div>");`); return; }
   if (pathname === '/__genius-124.js') { setTimeout(() => { res.setHeader('content-type', 'text/javascript'); res.end('document.write("late result");'); }, 150); return; }
   const file = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
@@ -935,6 +935,62 @@ const server = http.createServer((req, res) => {
       await p.locator('#auth-email').fill('test@example.com'); await p.locator('#auth-pass').fill('test-only-password'); await p.locator('#auth-go').click();
       await p.waitForFunction(() => document.querySelector('#me-nick').textContent === '@listener_test', undefined, { timeout: 3000 });
       assert.equal(await p.locator('#claim-box').isVisible(), false);
+    });
+    await check('session restores queue and seek position without autoplay', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const s=await import('/web/js/state.js'), player=await import('/web/js/player.js');
+        const bytes=new Uint8Array(44+32000*20),v=new DataView(bytes.buffer);
+        const txt=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+        txt(0,'RIFF');v.setUint32(4,bytes.length-8,true);txt(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);txt(36,'data');v.setUint32(40,bytes.length-44,true);
+        const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+        s.state.tracks.set('a',{id:'a',title:'A',url});s.state.tracks.set('b',{id:'b',title:'B',url});
+        localStorage.setItem('puro-playback-v1',JSON.stringify({queue:['gone','a','b'],idx:2,position:8,shuffle:true,orig:['a','b'],repeat:'all'}));
+        const ready=new Promise(r=>player.audio.addEventListener('seeked',r,{once:true}));
+        const restored=player.restorePlayback();await ready;
+        return {restored,queue:player.P.queue,idx:player.P.idx,paused:player.audio.paused,position:player.audio.currentTime};
+      });
+      assert.deepEqual(result,{restored:true,queue:['a','b'],idx:1,paused:true,position:8});
+    });
+    await check('two-point lyrics correction removes growing drift and survives reload', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const m=await import('/web/js/lyrics-timing.js'),db=await import('/web/js/db.js');
+        const t={id:'drift'},correction=m.timingFromAnchors({lyric:10,audio:10},{lyric:110,audio:108});
+        await db.lySet('off:drift',correction);await m.loadTiming(t);
+        let invalid=false;try{m.timingFromAnchors({lyric:10,audio:5},{lyric:11,audio:100});}catch{invalid=true;}
+        return {early:m.lyricTime(t,10),late:m.lyricTime(t,108),seek:m.audioTime(t,110),invalid};
+      });
+      assert.ok(Math.abs(result.early - 10) < 1e-8); assert.equal(result.late,110); assert.equal(result.seek,108); assert.equal(result.invalid,true);
+    });
+    await check('batch metadata undo survives restart and protects later edits; diagnostics omit content', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      await p.evaluate(async()=>{
+        const s=await import('/web/js/state.js');s.state.tracks.set('a',{id:'a',title:'PRIVATE SONG',artist:'Old',album:'Old album',year:'2000'});s.state.tracks.set('b',{id:'b',title:'B',artist:'Old'});
+        (await import('/web/js/batch-tags.js')).openBatchTags();
+      });
+      await p.locator('[data-all]').check();await p.locator('[data-enable=artist]').check();await p.locator('[data-field=artist]').fill('New artist');await p.getByRole('button',{name:'Сохранить',exact:true}).click();
+      await p.waitForFunction(()=>!document.querySelector('[data-all]'));
+      await p.evaluate(async()=>{(await import('/web/js/state.js')).flushSave();});
+      await p.reload();
+      const result=await p.evaluate(async()=>{
+        const s=await import('/web/js/state.js'),m=await import('/web/js/batch-tags.js'),d=await import('/web/js/diagnostics.js');
+        await s.load();s.state.tracks.set('a',{id:'a',title:'PRIVATE SONG',artist:'Old'});s.state.tracks.set('b',{id:'b',title:'B',artist:'Old'});
+        const before=s.state.tagEdits.a.artist;s.setTagEdit('b',{artist:'Later'});await m.undoBatchTags();
+        d.recordDiagnostic('download-failed');d.recordDiagnostic('PRIVATE SONG');
+        return {before,a:s.state.tagEdits.a||null,b:s.state.tagEdits.b.artist,report:JSON.stringify(d.diagnosticReport())};
+      });
+      assert.equal(result.before,'New artist');assert.equal(result.a,null);assert.equal(result.b,'Later');assert.ok(!result.report.includes('PRIVATE'));assert.ok(result.report.includes('download-failed'));
+    });
+    await check('persistent download queue does not auto-download after restart and retries explicitly', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      await p.evaluate(()=>localStorage.setItem('puro-download-queue-v1',JSON.stringify([{id:'interrupted',url:'https://example.test/song.mp3',status:'active'}])));
+      let calls=0;await ctx.route('https://example.test/**',r=>{calls++;return r.fulfill({status:503,body:'unavailable'});});
+      await p.evaluate(async()=>{(await import('/web/js/link-import.js')).openDownloadQueue();});
+      await p.waitForTimeout(300);assert.equal(calls,0);await p.getByRole('button',{name:'Повторить',exact:true}).click();
+      await p.waitForFunction(()=>JSON.parse(localStorage.getItem('puro-download-queue-v1'))[0].status==='failed');assert.equal(calls,1);
+      await p.reload();await p.evaluate(async()=>{(await import('/web/js/link-import.js')).openDownloadQueue();});await p.waitForTimeout(300);assert.equal(calls,1);
+      assert.equal(await p.getByRole('button',{name:'Повторить',exact:true}).count(),1);
     });
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
   assert.deepEqual(failures, [], 'Regressions failed: ' + failures.join(', '));

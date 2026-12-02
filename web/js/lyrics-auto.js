@@ -97,10 +97,10 @@ function toLyrics(d) {
     if (d.syncedLyrics) {
         const p = parseLrc(d.syncedLyrics);
         if (p.synced)
-            return { type: 'synced', lines: p.lines, source: 'lrclib', ref: d.id, sure: !!d._sure };
+            return { type: 'synced', lines: p.lines, source: 'lrclib', sourceDuration: Number(d.duration) || null, ref: d.id, sure: !!d._sure };
     }
     if (d.plainLyrics && d.plainLyrics.trim())
-        return { type: 'plain', text: d.plainLyrics.trim(), source: 'lrclib', ref: d.id, sure: !!d._sure };
+        return { type: 'plain', text: d.plainLyrics.trim(), source: 'lrclib', sourceDuration: Number(d.duration) || null, ref: d.id, sure: !!d._sure };
     return null;
 }
 async function getJSON(url, ms = 4000, signal) { return lyricsJSON(url, { signal, timeout: Math.min(ms, 4000) }); }
@@ -286,13 +286,14 @@ export function rawLyrics(t) {
         return '';
     if (ly.type === 'plain')
         return ly.text;
+    const corrected = s => Math.max(0, s * (t._timing?.scale || 1) + (t._timing?.off || 0));
     const f = s => `[${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).toFixed(2).padStart(5, '0')}]`;
     return ly.lines.map(line => {
         let text = line.text;
         if (line.words?.length && line.words.map(word => word.text).join(' ') === text.trim().replace(/\s+/g, ' ')) {
-            text = line.words.map(word => f(word.t).replace('[', '<').replace(']', '>') + word.text).join(' ');
+            text = line.words.map(word => f(corrected(word.t)).replace('[', '<').replace(']', '>') + word.text).join(' ');
         }
-        return f(line.t) + text;
+        return f(corrected(line.t)) + text;
     }).join('\n');
 }
 export async function setManualLyrics(t, text) {
@@ -300,6 +301,9 @@ export async function setManualLyrics(t, text) {
     t._lyRevision = (t._lyRevision || 0) + 1;
     text = String(text || '').trim();
     await lySet('manual:' + t.id, { text, at: Date.now() });
+    t._timing = { off: 0, scale: 1 };
+    t._timingLoaded = true;
+    await lySet('off:' + t.id, { ...t._timing, at: Date.now() });
     t._manualChecked = true;
     t._ly = undefined;
     t.lyrics = text ? lyFromText(text) : null;

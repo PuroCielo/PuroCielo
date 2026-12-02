@@ -32,8 +32,8 @@ test('loopback bridge restricts origin, host and authorization; transports exact
 test('cancellation only aborts the specified bridge job, and concurrent jobs are rejected', async t => {
   let started, aborted = false;
   const begun = new Promise(resolve => started = resolve);
-  const bridge = startBridge({ port: 0, run: async (_, payload, signal) => {
-    started(); await new Promise(resolve => signal.addEventListener('abort', () => { aborted = true; resolve(); }, { once: true })); return [];
+  const bridge = startBridge({ port: 0, run: async (_, payload, signal, progress) => {
+    progress({stage:'recognize'}); started(); await new Promise(resolve => signal.addEventListener('abort', () => { aborted = true; resolve(); }, { once: true })); return [];
   } });
   t.after(() => bridge.close());
   const base = `http://127.0.0.1:${await bridge.ready}`;
@@ -41,6 +41,9 @@ test('cancellation only aborts the specified bridge job, and concurrent jobs are
   const headers = { Origin: origin, Authorization: `Bearer ${token}`, 'X-Puro-Job': id, 'Content-Type': 'application/octet-stream' };
   const pending = fetch(base + '/align', { method: 'POST', headers, body: envelope({ text: 'Hello', duration: 2 }) });
   await begun;
+  assert.equal((await fetch(base + '/progress', { headers: {Origin: origin} })).status, 401);
+  assert.deepEqual(await (await fetch(base + '/progress', {headers})).json(), {stage:'recognize'});
+  assert.deepEqual(await (await fetch(base + '/progress', {headers:{...headers,'X-Puro-Job':'different-job-id-123'}})).json(), {stage:'prepare'});
   assert.equal((await fetch(base + '/align', { method: 'POST', headers, body: envelope({ text: 'Other', duration: 2 }) })).status, 409);
   await fetch(base + '/cancel', { method: 'POST', headers: { ...headers, 'X-Puro-Job': 'different-job-id-123' } });
   assert.equal(aborted, false);

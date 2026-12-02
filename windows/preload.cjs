@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('PuroDesktop', {
+  onAlignmentProgress: callback => { const listener = (_event, data) => callback(data); ipcRenderer.on('alignment-progress', listener); return () => ipcRenderer.removeListener('alignment-progress', listener); },
   onVisibility: callback => { if (typeof callback === 'function') ipcRenderer.on('window-visibility', (_event, visible) => callback(visible)); },
   storageInfo: () => ipcRenderer.invoke('storage-info'),
   clearCache: category => ipcRenderer.invoke('clear-cache', category),
