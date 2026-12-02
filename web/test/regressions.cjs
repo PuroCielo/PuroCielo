@@ -963,6 +963,25 @@ const server = http.createServer((req, res) => {
       });
       assert.ok(Math.abs(result.early - 10) < 1e-8); assert.equal(result.late,110); assert.equal(result.seek,108); assert.equal(result.invalid,true);
     });
+    await check('late timing cache read does not overwrite a new correction', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const db=await import('/web/js/db.js'),m=await import('/web/js/lyrics-timing.js');
+        await db.lySet('off:race',{off:3,scale:1});const track={id:'race'};
+        const pending=m.loadTiming(track);track._timing={off:.2,scale:.98};await pending;return track._timing;
+      });
+      assert.deepEqual(result,{off:.2,scale:.98});
+    });
+    await check('corrected LRC exports word and line times without applying the correction twice', async ctx => {
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const a=await import('/web/js/lyrics-auto.js'),t=await import('/web/js/lyrics-timing.js'),l=await import('/web/js/lrc.js');
+        const track={id:'export-calibration',artist:'Artist',title:'Title',_timing:{scale:.98,off:.2},lyrics:{type:'synced',lines:[{t:10,text:'Hello world',words:[{text:'Hello',t:10},{text:'world',t:11}]},{t:110,text:'The end'}]}};
+        const raw=a.rawLyrics(track),parsed=l.parseLrc(raw);await a.setManualLyrics(track,raw);
+        return {first:parsed.lines[0].t,last:parsed.lines[1].t,word:parsed.lines[0].words[1].t,seek:t.audioTime(track,track.lyrics.lines[1].t)};
+      });
+      assert.deepEqual(result,{first:10,last:108,word:10.98,seek:108});
+    });
     await check('batch metadata undo survives restart and protects later edits; diagnostics omit content', async ctx => {
       const p=await ctx.newPage();await p.goto(base+'/__fixture');
       await p.evaluate(async()=>{

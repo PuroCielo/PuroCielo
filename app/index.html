@@ -6686,7 +6686,10 @@ async function loadTiming(track) {
     if (track._timingLoaded)
         return;
     track._timingLoaded = true;
+    const previous = track._timing;
     const timing = await (0, db_js_1.lyGet)('off:' + track.id);
+    if (track._timing !== previous)
+        return;
     track._timing = { off: Number.isFinite(timing?.off) ? timing.off : 0, scale: Number.isFinite(timing?.scale) && timing.scale >= .5 && timing.scale <= 2 ? timing.scale : 1 };
     (0, state_js_1.emit)('lyrics-timing', track);
 }
@@ -6695,7 +6698,8 @@ exports.lyricTime = lyricTime;
 const audioTime = (track, time) => time * (track?._timing?.scale || 1) + (track?._timing?.off || 0);
 exports.audioTime = audioTime;
 function openLyricsTiming(track) {
-    const lines = track?.lyrics?.lines?.filter(l => l.text);
+    const originalLyrics = track?.lyrics;
+    const lines = originalLyrics?.lines?.filter(l => l.text);
     if (!lines?.length)
         return;
     const options = lines.map((l, i) => `<option value="${i}">${(0, util_js_1.fmtTime)(l.t)} · ${(0, util_js_1.esc)(l.text)}</option>`).join('');
@@ -6713,6 +6717,8 @@ function openLyricsTiming(track) {
                 } } },
             { label: 'Отмена' },
             { label: 'Сохранить', primary: true, keep: true, onClick: async (api) => {
+                    if (track.lyrics !== originalLyrics)
+                        return (0, ui_js_1.toast)('Текст изменился. Откройте настройку синхронизации заново.', 'info');
                     const anchor = k => ({ lyric: lines[+api.el.querySelector(`[data-line="${k}"]`).value].t, audio: Number(api.el.querySelector(`[data-time="${k}"]`).value) });
                     try {
                         const timing = timingFromAnchors(anchor('a'), anchor('b'));
@@ -6731,7 +6737,7 @@ function openLyricsTiming(track) {
         ], onMount: api => {
             const showDuration = () => {
                 const source = track.lyrics?.sourceDuration, actual = track.duration;
-                if (!Number.isFinite(source) || !actual || Math.abs(source - actual) < .75)
+                if (!Number.isFinite(source) || source <= 0 || !actual || Math.abs(source - actual) < .75)
                     return;
                 const label = api.el.querySelector('[data-source-duration]');
                 label.textContent = `Длительность записи в базе: ${source.toFixed(1)} с; ваш файл: ${actual.toFixed(1)} с. Подгонка по длительности — приблизительная: она не учитывает разное вступление или обрезанный конец. Точнее задать две точки ниже.`;
