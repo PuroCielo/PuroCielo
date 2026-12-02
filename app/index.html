@@ -3341,7 +3341,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.17.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.17.1', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -3609,6 +3609,10 @@ exports.getLang = getLang;
 const isEn = () => lang === 'en';
 exports.isEn = isEn;
 const D = {
+    'Синхронизировать с вокалом': 'Sync with vocals',
+    'Синхронизация выполняется на компьютере. При первом запуске потребуется загрузить модели.': 'Sync runs on your computer. Models need to be downloaded on first use.',
+    'Уточняю время строк по вокалу…': 'Refining line timing from vocals…',
+    'Плеер сопоставит текст Genius с вокалом. Обработка идёт на компьютере и подходит для песен до 15 минут. При первом запуске нужны интернет и несколько ГБ для моделей.': 'Match Genius lyrics to vocals on your computer. Supports songs up to 15 minutes. First use requires internet access and several GB for models.',
     "SoundCloud или аудиофайл · до 100 МБ": "SoundCloud or audio file · up to 100 MB",
     "Сервис SoundCloud временно недоступен. Попробуйте позже.": "The SoundCloud service is temporarily unavailable. Try again later.",
     "Введите ссылку на трек SoundCloud.": "Enter a SoundCloud track URL.",
@@ -3696,7 +3700,7 @@ const D = {
     'Добавить': 'Add', 'Треки': 'Tracks', 'Папка': 'Folder', 'Импорт M3U / M3U8': 'Import M3U / M3U8', 'Артист': 'Artist', 'Недавно добавленные': 'Recently added',
     'Длительность': 'Duration', 'Здесь пока пусто': 'Nothing here yet', 'Добавьте свою музыку': 'Add your music', 'Выбрать файлы': 'Choose files',
     'Выбрать папку с музыкой': 'Choose music folder', 'Добавить треки': 'Add tracks',
-    'Выберите одну папку с музыкой — вся медиатека загрузится из неё, как в Poweramp.': 'Choose one music folder — your whole library loads from it, like in Poweramp.',
+    'Выберите папку с музыкой. Плеер добавит найденные в ней треки.': 'Choose a music folder. The player will add the tracks it finds.',
     'Перетащите файлы или целую папку прямо в окно. Поддерживаются MP3, FLAC, AAC / M4A, OGG, WAV, тексты': 'Drag files or a whole folder into the window. Supported: MP3, FLAC, AAC / M4A, OGG, WAV, lyrics',
     'и плейлисты': 'and playlists', 'Не найдено': 'Not found', 'Возможно, библиотека была очищена.': 'The library may have been cleared.', 'На главную': 'Go home',
     'Последний релиз': 'Latest release', 'Топ-песни': 'Top songs', 'Синглы и EP': 'Singles & EPs', 'Совместные проекты': 'Collaborations', 'Похожие артисты': 'Similar artists',
@@ -3728,7 +3732,6 @@ const D = {
     'Таймер сна': 'Sleep timer', 'Выкл': 'Off', 'Трек': 'Track', 'Шаг перемотки': 'Seek step', 'Стрелки ← / → на клавиатуре.': 'Keyboard ← / → arrows.',
     'Спектр в Now Playing': 'Spectrum in Now Playing', 'Анимация звука рядом с обложкой.': 'Sound animation next to the cover.', 'Приложение': 'App',
     'Заставка при запуске': 'Splash screen', 'Логотип и приветствие при открытии.': 'Logo and greeting on launch.', 'Папка с музыкой': 'Music folder',
-    'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.': 'Choose one folder — your whole library loads from it, like in Poweramp.',
     'Сменить': 'Change', 'Выбрать': 'Choose', 'Обновить': 'Refresh', 'Не гасить экран': 'Keep screen on', 'Пока играет музыка (если поддерживается).': 'While music is playing (if supported).',
     'Резервная копия': 'Backup', 'Плейлисты, лайки, настройки и профиль — в один файл.': 'Playlists, likes, settings and profile in one file.', 'Загрузить': 'Load',
     'Очистить историю на главной.': 'Clear the history on the home screen.', 'Сбросить настройки': 'Reset settings', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).': 'Restore defaults (music and playlists stay).',
@@ -5528,7 +5531,7 @@ async function processCurrent() {
         const cached = await (0, db_js_1.lyGet)(key);
         let lines = cached?.text === lyrics.text && cached?.size === track.size && cached?.duration === track.duration ? cached.lines : null;
         if (!lines) {
-            (0, ui_js_1.toast)('Отделяю вокал и синхронизирую текст на CPU. Первичная загрузка моделей может занять несколько минут', 'info', 7000);
+            (0, ui_js_1.toast)('Синхронизация выполняется на компьютере. При первом запуске потребуется загрузить модели.', 'info', 7000);
             const audio = await wavFor(track, valid);
             if (!audio || !valid())
                 return;
@@ -5582,7 +5585,7 @@ async function refineCurrentLyrics() {
     const token = generation, revision = track._lyRevision || 0;
     const valid = () => generation === token && state_js_1.state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
     try {
-        (0, ui_js_1.toast)('Проверяю таймкоды по вокалу на CPU…', 'info', 7000);
+        (0, ui_js_1.toast)('Уточняю время строк по вокалу…', 'info', 7000);
         const audio = await wavFor(track, valid);
         if (!audio || !valid())
             return;
@@ -6262,7 +6265,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.17.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.17.1/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7164,7 +7167,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.17.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.17.1. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -7756,7 +7759,7 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${(0, util_js_1.esc)(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p>${(0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p>${(0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
@@ -7824,7 +7827,7 @@ function updateLyrics(t, force) {
     }
     const el = lyEls[idx];
     if (!el || el.classList.contains('gap') || !el.classList.contains('wordsync'))
-        return; // как в Spotify: светится строка; по словам — только если в .lrc есть метки слов
+        return; // Подсветка отдельных слов доступна только при наличии меток времени.
     const ws = el.querySelectorAll('.w');
     if (!wTimes)
         wTimes = wordTimes(idx);
@@ -11423,7 +11426,7 @@ function emptyState(compact) {
     return `<div class="empty ${compact ? 'compact' : ''}">
     <div class="empty-icon">${(0, icons_js_1.icon)('tower')}</div>
     <h2>${compact ? 'Здесь пока пусто' : 'Добавьте свою музыку'}</h2>
-    <p>${native_js_1.isNative ? 'Выберите одну папку с музыкой — вся медиатека загрузится из неё, как в Poweramp.' : 'Перетащите файлы или целую папку прямо в окно. Поддерживаются MP3, FLAC, AAC / M4A, OGG, WAV, тексты <b>.lrc</b> и плейлисты <b>.m3u / .m3u8</b>.'}</p>
+    <p>${native_js_1.isNative ? 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.' : 'Перетащите файлы или целую папку прямо в окно. Поддерживаются MP3, FLAC, AAC / M4A, OGG, WAV, тексты <b>.lrc</b> и плейлисты <b>.m3u / .m3u8</b>.'}</p>
     <div class="empty-actions">${native_js_1.isNative ? `<button class="btn btn-primary" data-action="add-folder">${(0, icons_js_1.icon)('folder')}Выбрать папку с музыкой</button><button class="btn btn-soft" data-action="add-files">${(0, icons_js_1.icon)('upload')}Добавить треки</button>` : `<button class="btn btn-primary" data-action="add-files">${(0, icons_js_1.icon)('upload')}Выбрать файлы</button><button class="btn btn-soft" data-action="add-folder">${(0, icons_js_1.icon)('folder')}Выбрать папку</button>`}</div>
   </div>`;
 }
@@ -11887,7 +11890,7 @@ function settingsView() {
         ${srow('Убирать приписки сайтов', 'Например, «Династия (Sefon.Pro)» → «Династия». Файлы не меняются.', sw('stripSource', s.stripSource !== false))}
         ${srow('Тексты песен', 'Если в файле нет текста, плеер сам ищет его онлайн. Не нашёл — покажет «Текст не найден».', sw('autoLyrics', s.autoLyrics))}
         ${!window.PuroDesktop && !native_js_1.isNative ? srow('Синхронизация через Windows', (0, lyrics_connection_js_1.desktopConnected)() ? 'Подключено. Аудио обрабатывается на этом компьютере. Не закрывайте Windows-приложение.' : 'Бесплатно, без сервера: откройте Puro Cielo для Windows 1.15.0 или новее на этом компьютере и подключитесь. Разрешите доступ к локальной сети, если браузер спросит. Разрешённое подключение восстанавливается автоматически, пока вкладка открыта.', `<button class="btn btn-soft sm" data-action="connect-desktop" ${(0, lyrics_connection_js_1.desktopConnecting)() ? 'disabled' : ''}>${(0, lyrics_connection_js_1.desktopConnecting)() ? 'Подключение…' : (0, lyrics_connection_js_1.desktopConnected)() ? '● Подключено · Отключиться' : (0, lyrics_connection_js_1.desktopRemembered)() ? '↻ Ожидание Windows · Подключить' : 'Подключить Windows'}</button>${!(0, lyrics_connection_js_1.desktopConnected)() && (0, lyrics_connection_js_1.desktopRemembered)() ? '<button class="btn btn-soft sm" data-action="stop-desktop">Не подключаться автоматически</button>' : ''}${!(0, lyrics_connection_js_1.desktopConnected)() ? `<a class="btn btn-soft sm" href="${lyrics_connection_js_1.windowsDownload}" target="_blank" rel="noopener">Скачать Windows</a>` : ''}`) : ''}
-        ${(0, lyrics_align_js_1.canAlignLocally)() ? srow('Автосинхронизация Genius', 'Отделение вокала и уточнение слов на CPU для песен до 15 минут. Модели загружаются один раз и занимают несколько ГБ. Обработка может занять несколько минут.', `<button class="btn btn-soft sm" data-action="toggle-local-alignment">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить и остановить' : 'Включить'}</button>`) : ''}
+        ${(0, lyrics_align_js_1.canAlignLocally)() ? srow('Автосинхронизация Genius', 'Плеер сопоставит текст Genius с вокалом. Обработка идёт на компьютере и подходит для песен до 15 минут. При первом запуске нужны интернет и несколько ГБ для моделей.', `<button class="btn btn-soft sm" data-action="toggle-local-alignment">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить и остановить' : 'Включить'}</button>`) : ''}
         ${srow('Найти тексты для всей библиотеки', 'Плеер сам проверит все песни без текста. Не нашёл — будет «Текст не найден».', `<button class="btn btn-soft sm" data-action="find-lyrics">${(0, icons_js_1.icon)('lyrics')}Найти</button>`)}
         ${srow('Показывать текст справа', 'Выключите, если хотите просто слушать: плеер плавно переедет в центр. Тот же переключатель есть в самом плеере.', sw('showLyrics', s.showLyrics !== false))}
         ${srow('Свой сервер текстов', s.lyricsProxy ? (0, util_js_1.esc)(s.lyricsProxy) : 'Адрес вашего Cloudflare Worker: добавляет NetEase и Genius (см. папку worker).', `<button class="btn btn-soft sm" data-action="lyrics-proxy">${(0, icons_js_1.icon)('edit')}Указать</button>`)}
@@ -11913,9 +11916,9 @@ function settingsView() {
         ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.17.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.17.1. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
-        ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
+        ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Резервная копия', 'Плейлисты, лайки, настройки и профиль — в один файл.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="backup-export">${(0, icons_js_1.icon)('download')}Сохранить</button><button class="btn btn-soft sm" data-action="backup-import">${(0, icons_js_1.icon)('upload')}Загрузить</button></div>`)}
         ${srow('Недавно прослушанное', 'Очистить историю на главной.', `<button class="btn btn-soft sm" data-action="clear-recents">${(0, icons_js_1.icon)('trash')}Очистить</button>`)}

@@ -198,7 +198,7 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${esc(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${canAlignLocally() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() ? 'Отключить автосинхронизацию' : 'Автосинхронизация по вокалу на CPU'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${canAlignLocally() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
@@ -263,7 +263,7 @@ function updateLyrics(t, force) {
     }
     const el = lyEls[idx];
     if (!el || el.classList.contains('gap') || !el.classList.contains('wordsync'))
-        return; // как в Spotify: светится строка; по словам — только если в .lrc есть метки слов
+        return; // Подсветка отдельных слов доступна только при наличии меток времени.
     const ws = el.querySelectorAll('.w');
     if (!wTimes)
         wTimes = wordTimes(idx);
