@@ -4,6 +4,11 @@ let lang = 'ru';
 export const getLang = () => lang;
 export const isEn = () => lang === 'en';
 const D = {
+    'Синхронизировать с вокалом': 'Sync with vocals',
+    'Синхронизация выполняется на компьютере. При первом запуске потребуется загрузить модели.': 'Sync runs on your computer. Models need to be downloaded on first use.',
+    'Уточняю время строк по вокалу…': 'Refining line timing from vocals…',
+    'Плеер сопоставит текст Genius с вокалом. Обработка идёт на компьютере и подходит для песен до 15 минут. При первом запуске нужны интернет и несколько ГБ для моделей.': 'Match Genius lyrics to vocals on your computer. Supports songs up to 15 minutes. First use requires internet access and several GB for models.',
+
     "SoundCloud или аудиофайл · до 100 МБ": "SoundCloud or audio file · up to 100 MB",
     "Сервис SoundCloud временно недоступен. Попробуйте позже.": "The SoundCloud service is temporarily unavailable. Try again later.",
     "Введите ссылку на трек SoundCloud.": "Enter a SoundCloud track URL.",
@@ -93,7 +98,7 @@ const D = {
     'Добавить': 'Add', 'Треки': 'Tracks', 'Папка': 'Folder', 'Импорт M3U / M3U8': 'Import M3U / M3U8', 'Артист': 'Artist', 'Недавно добавленные': 'Recently added',
     'Длительность': 'Duration', 'Здесь пока пусто': 'Nothing here yet', 'Добавьте свою музыку': 'Add your music', 'Выбрать файлы': 'Choose files',
     'Выбрать папку с музыкой': 'Choose music folder', 'Добавить треки': 'Add tracks',
-    'Выберите одну папку с музыкой — вся медиатека загрузится из неё, как в Poweramp.': 'Choose one music folder — your whole library loads from it, like in Poweramp.',
+    'Выберите папку с музыкой. Плеер добавит найденные в ней треки.': 'Choose a music folder. The player will add the tracks it finds.',
     'Перетащите файлы или целую папку прямо в окно. Поддерживаются MP3, FLAC, AAC / M4A, OGG, WAV, тексты': 'Drag files or a whole folder into the window. Supported: MP3, FLAC, AAC / M4A, OGG, WAV, lyrics',
     'и плейлисты': 'and playlists', 'Не найдено': 'Not found', 'Возможно, библиотека была очищена.': 'The library may have been cleared.', 'На главную': 'Go home',
     'Последний релиз': 'Latest release', 'Топ-песни': 'Top songs', 'Синглы и EP': 'Singles & EPs', 'Совместные проекты': 'Collaborations', 'Похожие артисты': 'Similar artists',
@@ -125,7 +130,6 @@ const D = {
     'Таймер сна': 'Sleep timer', 'Выкл': 'Off', 'Трек': 'Track', 'Шаг перемотки': 'Seek step', 'Стрелки ← / → на клавиатуре.': 'Keyboard ← / → arrows.',
     'Спектр в Now Playing': 'Spectrum in Now Playing', 'Анимация звука рядом с обложкой.': 'Sound animation next to the cover.', 'Приложение': 'App',
     'Заставка при запуске': 'Splash screen', 'Логотип и приветствие при открытии.': 'Logo and greeting on launch.', 'Папка с музыкой': 'Music folder',
-    'Выберите одну папку — вся медиатека загрузится из неё, как в Poweramp.': 'Choose one folder — your whole library loads from it, like in Poweramp.',
     'Сменить': 'Change', 'Выбрать': 'Choose', 'Обновить': 'Refresh', 'Не гасить экран': 'Keep screen on', 'Пока играет музыка (если поддерживается).': 'While music is playing (if supported).',
     'Резервная копия': 'Backup', 'Плейлисты, лайки, настройки и профиль — в один файл.': 'Playlists, likes, settings and profile in one file.', 'Загрузить': 'Load',
     'Очистить историю на главной.': 'Clear the history on the home screen.', 'Сбросить настройки': 'Reset settings', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).': 'Restore defaults (music and playlists stay).',

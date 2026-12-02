@@ -72,7 +72,7 @@ async function processCurrent() {
         const cached = await lyGet(key);
         let lines = cached?.text === lyrics.text && cached?.size === track.size && cached?.duration === track.duration ? cached.lines : null;
         if (!lines) {
-            toast('Отделяю вокал и синхронизирую текст на CPU. Первичная загрузка моделей может занять несколько минут', 'info', 7000);
+            toast('Синхронизация выполняется на компьютере. При первом запуске потребуется загрузить модели.', 'info', 7000);
             const audio = await wavFor(track, valid);
             if (!audio || !valid()) return;
             const result = await alignmentAPI().alignLyrics({ ...audio, text: lyrics.text });
@@ -105,7 +105,7 @@ export async function refineCurrentLyrics() {
     const token = generation, revision = track._lyRevision || 0;
     const valid = () => generation === token && state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
     try {
-        toast('Проверяю таймкоды по вокалу на CPU…', 'info', 7000);
+        toast('Уточняю время строк по вокалу…', 'info', 7000);
         const audio = await wavFor(track, valid);
         if (!audio || !valid()) return;
         const adjusted = lyrics.lines.map(line => ({ ...line, t: Math.max(0, audioTime(track, line.t)), ...(line.words ? {words: line.words.map(word => ({...word, t: Math.max(0, audioTime(track, word.t)), ...(Number.isFinite(word.b) ? {b: audioTime(track, word.b)} : {})}))} : {}) }));
