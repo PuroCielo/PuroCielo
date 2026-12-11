@@ -1,3 +1,4 @@
+import { restoreEvictedAudio } from './audio-storage.js';
 import { AUDIO_EXT, readMeta } from './tags.js';
 import { parseLrc } from './lrc.js';
 import { parseM3U } from './m3u.js';
@@ -105,6 +106,7 @@ export async function restoreLibrary() {
     recs.sort((a, b) => a.addedAt - b.addedAt);
     await pool(recs, 4, async (r) => {
         try {
+            if (r.audioMissing) { state.tracks.set(r.id, {...r.meta, id:r.id, name:r.name, addedAt:r.addedAt, url:'', cover:r.coverBlob ? URL.createObjectURL(r.coverBlob) : null, _coverBlob:r.coverBlob, _audioMissing:true, _unavailable:true}); return; }
             if (r.native) {
                 if (isNative)
                     state.tracks.set(r.id, restoreNative(r));
@@ -154,6 +156,7 @@ function findTrackByName(base, title) {
 // Для загрузки по ссылке сообщаем об успехе только после записи файла на устройство.
 export async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null } = {}) {
     const id = trackId(file);
+    if (state.tracks.get(id)?._audioMissing && await restoreEvictedAudio(id, file)) return {added:true};
     if (state.tracks.has(id)) {
         if (!coverBlob && !albumInfo) return { added: false };
         const track = state.tracks.get(id);
@@ -230,6 +233,9 @@ export async function importFiles(fileList) {
     const put = ({ rec, t }) => { state.tracks.set(rec.id, t); added++; putFile(rec); };
     await pool(audio, 4, async (f) => {
         const id = trackId(f);
+        if (state.tracks.get(id)?._audioMissing) {
+            try { if (await restoreEvictedAudio(id, f)) { added++; return; } } catch { bad++; return; }
+        }
         if (state.tracks.has(id)) {
             copies.push({ f, title: state.tracks.get(id).title });
             return;
@@ -294,7 +300,9 @@ export async function importFiles(fileList) {
         t.lyrics = p.synced ? { type: 'synced', lines: p.lines, source: 'lrc' } : { type: 'plain', text, source: 'lrc' };
         t.hasLrc = true;
         lrcAttached++;
-        putFile({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
+        const saved = await getFileChecked(t.id);
+        if (saved) await putFileChecked({...saved, lrc:text, ...(saved.audioMissing ? {meta:{...saved.meta, lyrics:t.lyrics, hasLrc:true}} : {})});
+        else if (t.url) await putFileChecked({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
         emit('lyrics', t);
     }
     touchLibrary();

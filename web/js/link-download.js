@@ -213,3 +213,16 @@ async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
     return { kind: 'album', title: String(data.title || 'SoundCloud').slice(0,200), artist: String(data.artist || 'SoundCloud').slice(0,200), artwork: artworkEndpoint(data.artwork),
         tracks: data.tracks.map((t, i) => ({ url: t.url ? publicTrack(t.url) : null, position: i + 1 })) };
 }
+
+export async function probeDownloadService({ timeout = 12000 } = {}) {
+    if (navigator.onLine === false) return {ok:false, code:'offline', message:'Устройство сообщает, что нет интернета. Подключитесь к сети и повторите загрузку.'};
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),timeout);
+    try {
+        const response=await fetch(SOUNDCLOUD_SERVICE.replace(/\/download$/, '/resolve'),{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain'},body:JSON.stringify({url:'https://soundcloud.com/forss/flickermood'}),signal:controller.signal});
+        if (!response.ok) return {ok:false,code:'http',status:response.status,message:response.status===429?'Сервис ограничил частоту запросов. Подождите несколько минут и повторите.':`Сервис ответил с ошибкой HTTP ${response.status}. Попробуйте позже.`};
+        const data=await response.json();
+        if (!data || !['track','album','playlist'].includes(data.kind)) return {ok:false,code:'unexpected',message:'Получен неожиданный ответ сервиса. Попробуйте позже.'};
+        return {ok:true,code:'reachable',message:'Сервис доступен и отвечает. Это не гарантирует скачивание конкретного трека: запись может быть удалена, закрыта или недоступна в регионе сервиса. Повторите загрузку; если ошибка остаётся, попробуйте другой трек.'};
+    } catch(e) { return {ok:false,code:controller.signal.aborted?'timeout':'network',message:controller.signal.aborted?'Сервис не ответил за 12 секунд. Попробуйте другую сеть или повторите позже.':'Браузер не смог связаться с сервисом. Возможны проблемы сети, DNS, сертификата или блокировка запроса. Точную причину браузер не сообщает. Попробуйте другую сеть.'}; }
+    finally {clearTimeout(timer);}
+}

@@ -113,10 +113,10 @@ export async function identifyArtist(t) {
 }
 // Текст, который уже лежит на устройстве (свой, точный или из кэша), — без интернета. Нужен, чтобы честно посчитать «песни без текста».
 export async function peekLyrics(t) {
-    if (!t || t.lyrics)
-        return !!t?.lyrics;
+    if (!t) return false;
     if (!t._manualChecked && await applyManual(t))
         return true;
+    if (t.lyrics) return true;
     for (const k of [okKey(t), hitKey(t), `v9|${songKey(t)}`, keyOf(t)]) {
         const r = await lyGet(k).catch(() => null);
         if (r && r.ly) {

@@ -1,3 +1,5 @@
+import { showMusicCache } from './music-cache.js';
+import { showLater, addLater, showQueueHistory, showAudioProfiles, warmLyricsSearch, playLyricMatch } from './library-extras.js';
 import { reviewLibrary } from './library-review.js';
 import { restorePlayback } from './player.js';
 import { showDiagnostics, playbackFailure, initDiagnostics } from './diagnostics.js';
@@ -120,6 +122,10 @@ function render({ keepScroll = false, restore = null } = {}) {
     syncRows();
     syncRails();
     if (!keepScroll) revealView(view);
+    if (r.name === 'search' && query.trim().length >= 2) {
+        const requested = query;
+        warmLyricsSearch().then(() => { const box = $('#search-results'); if (box && route().name === 'search' && query === requested) { box.innerHTML = searchResults(query); syncRows(); } });
+    }
     if (r.name === 'search' && !keepScroll) {
         const i = $('#search-main');
         if (i && matchMedia('(max-width: 899px)').matches)
@@ -430,6 +436,12 @@ function doAction(el, e) {
         }
         case 'diagnostics': showDiagnostics(); break;
         case 'batch-tags': openBatchTags(); break;
+        case 'listen-later': showLater(); break;
+        case 'later-album': { const g = derived().groups.get(el.dataset.key); if (g) addLater(g.tracks.map(t=>t.id), g.name); break; }
+        case 'queue-history': showQueueHistory(); break;
+        case 'audio-profiles': showAudioProfiles(); break;
+        case 'music-cache': showMusicCache(); break;
+        case 'lyric-jump': playLyricMatch(el.dataset.id, el.dataset.time === undefined ? null : Number(el.dataset.time)).then(played=>{if(played) openNP('lyrics');}); break;
         case 'storage-info': showStorage(); break;
         case 'check-update': checkAppUpdate(); break;
         case 'stop-desktop': disconnectDesktop(); break;
@@ -640,6 +652,8 @@ const doSearch = debounce(() => {
     if (box)
         box.innerHTML = searchResults(query);
     syncRows();
+    const requested = query;
+    if (query.trim().length >= 2) warmLyricsSearch().then(() => { if (query === requested && route().name === 'search' && box?.isConnected) { box.innerHTML = searchResults(query); syncRows(); } });
 }, 60);
 document.addEventListener('input', e => {
     if (!e.target.matches?.('.search-input'))

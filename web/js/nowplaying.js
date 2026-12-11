@@ -1,3 +1,4 @@
+import { showAudioProfiles } from './library-extras.js';
 import { loadTiming, lyricTime, audioTime, openLyricsTiming } from './lyrics-timing.js';
 import { alignmentProgress, canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
 import { cachedTranslation, canTranslate, loadTranslation } from './translate.js';
@@ -309,11 +310,11 @@ function qRow(id, i, kind) {
 function renderQueue() {
     const q = P.queue;
     if (!q.length) {
-        qBox.innerHTML = `<div class="ly-empty">${icon('queue')}<h3>Очередь пуста</h3><p>Запустите альбом, плейлист или трек — они появятся здесь.</p></div>`;
+        qBox.innerHTML = `<div class="ly-empty">${icon('queue')}<h3>Очередь пуста</h3><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><p>Запустите альбом, плейлист или трек — они появятся здесь.</p></div>`;
         return;
     }
     const before = q.slice(Math.max(0, P.idx - 15), P.idx), after = q.slice(P.idx + 1);
-    qBox.innerHTML = `<div class="q-head"><h3>Очередь</h3><div class="q-tools">
+    qBox.innerHTML = `<div class="q-head"><h3>Очередь</h3><div class="q-tools"><button class="btn btn-soft sm" data-action="queue-history">История</button>
       <button class="icon-btn ${P.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Перемешать">${icon('shuffle')}</button>
       <button class="icon-btn ${P.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Повтор">${icon(P.repeat === 'one' ? 'repeat-one' : 'repeat')}</button>
       ${after.length ? '<button class="btn btn-soft sm" data-qclear>Очистить</button>' : ''}</div></div>
@@ -594,7 +595,7 @@ export function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{ icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [{icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
         if (canTranslate(t.lyrics))
             extra.push({ icon: 'translate', label: state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state.settings.lyTranslate = !state.settings.lyTranslate;

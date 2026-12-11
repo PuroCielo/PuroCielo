@@ -31,6 +31,89 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('library extras: lyrics cache, later list, profiles and safe queue restoration', async ctx => {
+      const page = await ctx.newPage(); await page.goto(base + '/__fixture');
+      const result = await page.evaluate(async () => {
+        const st = await import('/web/js/state.js'), ex = await import('/web/js/library-extras.js'), p = await import('/web/js/player.js'), db = await import('/web/js/db.js');
+        st.state.tracks.set('a', {id:'a',title:'Alpha',artist:'Singer',duration:120,url:'/a.wav',lyrics:{type:'plain',text:'Old embedded lyrics'}});
+        st.state.tracks.set('b', {id:'b',title:'Beta',artist:'Singer',duration:120,url:'/b.wav'});
+        await db.lySetChecked('manual:a',{text:'[00:10.00]Find the silver moon\n[00:20.00]Another line'});
+        await ex.warmLyricsSearch(); const hits=ex.lyricMatches('silver moon');
+        ex.addLater(['a','b'],'Album'); ex.addLater(['a','b'],'Album');
+        st.setSetting('eq','bass'); p.setVolume(.35); ex.saveAudioProfile('Headphones');
+        st.setSetting('eq','flat'); p.setVolume(.8); ex.applyAudioProfile('Headphones');
+        p.P.queue=['a','b'];p.P.idx=1;p.P.shuffle=true;p.P.repeat='all'; p.rememberQueue();
+        const saved=p.queueHistory()[0];p.P.queue=['a'];p.P.idx=0;
+        const restored=p.restoreQueue(saved);
+        return {hits,later:ex.laterItems(),likes:[...st.state.likes],gains:p.eqGains(),volume:st.state.volume,restored,queue:p.P.queue,idx:p.P.idx,paused:p.audio.paused,repeat:p.P.repeat};
+      });
+      assert.equal(result.hits[0].t,10); assert.equal(result.hits[0].id,'a');
+      assert.equal(result.later.length,1); assert.deepEqual(result.likes,[]);
+      assert.equal(result.volume,.35);assert.notDeepEqual(result.gains,[0,0,0,0,0,0]);
+      assert.equal(result.restored,true);assert.deepEqual(result.queue,['a','b']);assert.equal(result.idx,1);assert.equal(result.paused,true);assert.equal(result.repeat,'all');
+      await page.reload();
+      assert.equal(await page.evaluate(async()=> (await import('/web/js/library-extras.js')).laterItems().length),1);
+    });
+    await check('library extras: audio eviction preserves identifiers, playlists and reload restoration', async ctx => {
+      const page=await ctx.newPage();await page.goto(base+'/__fixture');
+      const result=await page.evaluate(async()=>{
+        const st=await import('/web/js/state.js'),db=await import('/web/js/db.js'),cache=await import('/web/js/music-cache.js');
+        const file=new File(['audio bytes'],'Singer - Song.wav',{type:'audio/wav'}),id=file.name+'|'+file.size;
+        const track={id,name:file.name,size:file.size,title:'Song',artist:'Singer',album:'Album',duration:120,url:URL.createObjectURL(file),lyrics:{type:'plain',text:'My lyrics'}};
+        st.state.tracks.set(id,track);st.state.playlists=[{id:'p',name:'P',ids:[id]}];st.state.likes.add(id);
+        await db.putFileChecked({id,blob:file,name:file.name,addedAt:123});
+        await cache.evictAudio(id);st.flushSave();
+        const r=await db.getFileChecked(id);
+        return {id,hasBlob:!!r.blob,missing:track._audioMissing,playlist:st.state.playlists[0].ids,liked:st.state.likes.has(id),lyrics:track.lyrics.text};
+      });
+      assert.equal(result.hasBlob,false);assert.equal(result.missing,true);assert.deepEqual(result.playlist,[result.id]);assert.equal(result.liked,true);assert.equal(result.lyrics,'My lyrics');
+      await page.reload();
+      const restored=await page.evaluate(async()=>{
+        const st=await import('/web/js/state.js'),im=await import('/web/js/importer.js'),db=await import('/web/js/db.js'),cache=await import('/web/js/music-cache.js');
+        await st.load();await im.restoreLibrary();const t=[...st.state.tracks.values()][0];
+        const wasMissing=t._audioMissing, lyrics=t.lyrics.text;
+        let wrongRejected=false;try{await cache.restoreEvictedAudio(t.id,new File(['wrong'],'wrong.wav'));}catch{wrongRejected=true;}
+        const result=await im.importDownloadedAudio(new File(['audio bytes'],'Singer - Song.wav',{type:'audio/wav'}));
+        return {wasMissing,lyrics,wrongRejected,added:result.added,missing:t._audioMissing,url:t.url,blob:!!(await db.getFileChecked(t.id)).blob,playlist:st.state.playlists[0].ids,liked:st.state.likes.has(t.id)};
+      });
+      assert.equal(restored.wasMissing,true);assert.equal(restored.wrongRejected,true);assert.equal(restored.added,true);assert.equal(restored.missing,false);assert.ok(restored.url.startsWith('blob:'));assert.equal(restored.blob,true);assert.equal(restored.liked,true);assert.deepEqual(restored.playlist,[result.id]);assert.equal(restored.lyrics,'My lyrics');
+    });
+    await check('library extras: download diagnostic distinguishes HTTP, network and timeout', async ctx => {
+      const page=await ctx.newPage();await page.goto(base+'/__fixture');
+      const codes=await page.evaluate(async()=>{
+        const {probeDownloadService}=await import('/web/js/link-download.js');
+        const old=window.fetch, results=[];
+        try{
+          window.fetch=async()=>new Response(JSON.stringify({kind:'track'}),{status:200});results.push((await probeDownloadService()).code);
+          window.fetch=async()=>new Response('',{status:429});results.push((await probeDownloadService()).code);
+          window.fetch=async()=>{throw new TypeError('network');};results.push((await probeDownloadService()).code);
+          window.fetch=(_,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(new DOMException('abort','AbortError'))));results.push((await probeDownloadService({timeout:10})).code);
+        }finally{window.fetch=old;}return results;
+      });
+      assert.deepEqual(codes,['reachable','http','network','timeout']);
+    });
+    await check('library extras: failed eviction and native references retain audio; LRC attaches without fetching removed audio', async ctx => {
+      const page=await ctx.newPage();await page.goto(base+'/__fixture');
+      const result=await page.evaluate(async()=>{
+        const st=await import('/web/js/state.js'),db=await import('/web/js/db.js'),cache=await import('/web/js/music-cache.js'),im=await import('/web/js/importer.js'),p=await import('/web/js/player.js');
+        const file=new File(['audio'],'Singer - Song.wav');const id=file.name+'|'+file.size;
+        st.state.tracks.set(id,{id,name:file.name,size:file.size,title:'Song',artist:'Singer',duration:30,url:URL.createObjectURL(file)});
+        await db.putFileChecked({id,blob:file,name:file.name});
+        const put=IDBObjectStore.prototype.put;let rejected=false;
+        IDBObjectStore.prototype.put=function(){throw new DOMException('Full','QuotaExceededError');};
+        try{await cache.evictAudio(id);}catch{rejected=true;}finally{IDBObjectStore.prototype.put=put;}
+        const retained=!!(await db.getFileChecked(id)).blob && !st.state.tracks.get(id)._audioMissing;
+        await db.putFileChecked({id:'native',native:true,blob:file});st.state.tracks.set('native',{id:'native'});
+        const nativeSkipped=!(await cache.evictAudio('native'));
+        await cache.evictAudio(id);
+        let fetches=0;const fetch=window.fetch;window.fetch=async()=>{fetches++;throw new Error('Should not fetch');};
+        try{await im.importFiles([new File(['[00:02.00]New line\n[00:04.00]Last line'],'Singer - Song.lrc')]);}finally{window.fetch=fetch;}
+        const saved=await db.getFileChecked(id);
+        p.playList([id]);
+        return {rejected,retained,nativeSkipped,fetches,lyrics:saved.meta.lyrics.lines[0].text,hasBlob:!!saved.blob,queue:p.P.queue};
+      });
+      assert.equal(result.rejected,true);assert.equal(result.retained,true);assert.equal(result.nativeSkipped,true);assert.equal(result.fetches,0);assert.equal(result.lyrics,'New line');assert.equal(result.hasBlob,false);assert.deepEqual(result.queue,[]);
+    });
     await check('browser connects to real local bridge, refines, cancels and detects app closure', async ctx => {
       const { startBridge } = require('../../windows/lyrics-bridge.cjs');
       let cancelled = false;

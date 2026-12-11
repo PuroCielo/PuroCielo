@@ -35,6 +35,7 @@ export function toggleLocalAlignment() {
     if (current()) emit('lyrics', current());
 }
 async function wavFor(track, valid) {
+    if (track._audioMissing || !track.url) throw new Error('Сначала добавьте аудиофайл заново');
     if (track.duration > 900) throw new Error('Поддерживаются песни до 15 минут');
     const response = await fetch(track.url);
     if (!response.ok) throw new Error('Не удалось прочитать аудио');
