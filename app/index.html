@@ -1170,6 +1170,7 @@ exports.addToPlaylistModal = addToPlaylistModal;
 exports.deleteTrackFlow = deleteTrackFlow;
 exports.dedupeFlow = dedupeFlow;
 exports.trackMenu = trackMenu;
+const library_extras_js_1 = require("./library-extras.js");
 const tagedit_js_1 = require("./tagedit.js");
 const state_js_1 = require("./state.js");
 const native_js_1 = require("./native.js");
@@ -1250,6 +1251,7 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
         return;
     const liked = state_js_1.state.likes.has(id);
     const items = [
+        { icon: 'plus', label: 'Послушать позже', onClick: () => (0, library_extras_js_1.addLater)([id], t.title) },
         ...extra,
         ...(np ? [{ icon: 'speed', label: `Скорость: ${fmtSpeed(state_js_1.state.settings.speed || 1)}`, keep: true, onClick: () => speedMenu(anchor) }, { sep: true }] : []),
         { icon: 'next2', label: 'Играть следующим', onClick: () => { (0, player_js_1.addNext)(id); (0, ui_js_1.toast)('Добавлено: следующим'); } },
@@ -1272,6 +1274,8 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 };
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const music_cache_js_1 = require("./music-cache.js");
+const library_extras_js_1 = require("./library-extras.js");
 const library_review_js_1 = require("./library-review.js");
 const player_js_1 = require("./player.js");
 const diagnostics_js_1 = require("./diagnostics.js");
@@ -1395,6 +1399,13 @@ function render({ keepScroll = false, restore = null } = {}) {
     syncRails();
     if (!keepScroll)
         (0, motion_js_1.revealView)(view);
+    if (r.name === 'search' && query.trim().length >= 2) {
+        const requested = query;
+        (0, library_extras_js_1.warmLyricsSearch)().then(() => { const box = (0, util_js_1.$)('#search-results'); if (box && route().name === 'search' && query === requested) {
+            box.innerHTML = (0, views_js_1.searchResults)(query);
+            syncRows();
+        } });
+    }
     if (r.name === 'search' && !keepScroll) {
         const i = (0, util_js_1.$)('#search-main');
         if (i && matchMedia('(max-width: 899px)').matches)
@@ -1729,6 +1740,28 @@ function doAction(el, e) {
         case 'batch-tags':
             (0, batch_tags_js_1.openBatchTags)();
             break;
+        case 'listen-later':
+            (0, library_extras_js_1.showLater)();
+            break;
+        case 'later-album': {
+            const g = (0, state_js_1.derived)().groups.get(el.dataset.key);
+            if (g)
+                (0, library_extras_js_1.addLater)(g.tracks.map(t => t.id), g.name);
+            break;
+        }
+        case 'queue-history':
+            (0, library_extras_js_1.showQueueHistory)();
+            break;
+        case 'audio-profiles':
+            (0, library_extras_js_1.showAudioProfiles)();
+            break;
+        case 'music-cache':
+            (0, music_cache_js_1.showMusicCache)();
+            break;
+        case 'lyric-jump':
+            (0, library_extras_js_1.playLyricMatch)(el.dataset.id, el.dataset.time === undefined ? null : Number(el.dataset.time)).then(played => { if (played)
+                (0, nowplaying_js_1.openNP)('lyrics'); });
+            break;
         case 'storage-info':
             (0, maintenance_js_1.showStorage)();
             break;
@@ -1952,6 +1985,12 @@ const doSearch = (0, util_js_1.debounce)(() => {
     if (box)
         box.innerHTML = (0, views_js_1.searchResults)(query);
     syncRows();
+    const requested = query;
+    if (query.trim().length >= 2)
+        (0, library_extras_js_1.warmLyricsSearch)().then(() => { if (query === requested && route().name === 'search' && box?.isConnected) {
+            box.innerHTML = (0, views_js_1.searchResults)(query);
+            syncRows();
+        } });
 }, 60);
 document.addEventListener('input', e => {
     if (!e.target.matches?.('.search-input'))
@@ -2713,6 +2752,28 @@ const artistKey = name => 'ar:' + (0, util_js_1.norm)(name);
 exports.artistKey = artistKey;
 
 };
+defs["audio-storage.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.restoreEvictedAudio = restoreEvictedAudio;
+const db_js_1 = require("./db.js");
+const state_js_1 = require("./state.js");
+async function restoreEvictedAudio(id, file) {
+    const record = await (0, db_js_1.getFileChecked)(id), track = state_js_1.state.tracks.get(id);
+    if (!record?.audioMissing)
+        return false;
+    if (file.name !== record.name || file.size !== record.meta?.size)
+        throw new Error('Для восстановления нужен исходный файл с тем же именем и размером');
+    await (0, db_js_1.putFileChecked)({ ...record, blob: file, audioMissing: false });
+    if (track) {
+        track.url = URL.createObjectURL(file);
+        track._audioMissing = false;
+        track._unavailable = false;
+    }
+    (0, state_js_1.touchLibrary)();
+    return true;
+}
+
+};
 defs["batch-tags.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.undoBatchTags = undoBatchTags;
@@ -3313,6 +3374,8 @@ function recordDiagnostic(code) {
     catch { }
 }
 function availability(t) {
+    if (t?._audioMissing)
+        return 'Аудио удалено с устройства';
     if (t?._unavailable)
         return 'Файл недоступен';
     if (t?.url?.startsWith('blob:'))
@@ -3341,7 +3404,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.17.1', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.18.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -3357,6 +3420,18 @@ function showDiagnostics() {
                         (0, ui_js_1.toast)('Выделен отчёт — скопируйте его вручную', 'info');
                     }
                 } }] });
+}
+
+};
+defs["download-check.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.checkDownloadConnection = checkDownloadConnection;
+const link_download_js_1 = require("./link-download.js");
+const ui_js_1 = require("./ui.js");
+async function checkDownloadConnection() {
+    const api = (0, ui_js_1.openModal)({ title: 'Проверка загрузки', html: '<p role="status">Проверяю доступ к сервису…</p>' });
+    const result = await (0, link_download_js_1.probeDownloadService)();
+    api.el.querySelector('.modal-body').textContent = result.message;
 }
 
 };
@@ -3609,6 +3684,28 @@ exports.getLang = getLang;
 const isEn = () => lang === 'en';
 exports.isEn = isEn;
 const D = {
+    'Послушать позже': 'Listen later',
+    'История очереди': 'Queue history',
+    'Скачанная музыка': 'Downloaded music',
+    'Звуковые профили': 'Audio profiles',
+    'Сохранить текущий звук': 'Save current sound',
+    'Сохранённых профилей пока нет.': 'No saved profiles yet.',
+    'Профиль сохранён': 'Profile saved',
+    'Звуковой профиль применён': 'Audio profile applied',
+    'Название профиля': 'Profile name',
+    'Проверить соединение': 'Check connection',
+    'Проверка загрузки': 'Download check',
+    'Проверяю доступ к сервису…': 'Checking service access…',
+    'Удалить аудио': 'Remove audio',
+    'Удалить аудио с устройства?': 'Remove audio from this device?',
+    'Аудио удалено с устройства': 'Audio removed from this device',
+    'В сохранённых текстах': 'In saved lyrics',
+    'Песни, альбомы, артисты, строки текста': 'Songs, albums, artists, lyrics',
+    'Поиск по текстам на этом устройстве. Строки с таймкодами можно прослушать.': 'Search lyrics saved on this device. Jump to lines with timestamps.',
+    'Уже в «Послушать позже»': 'Already in Listen later',
+    'Добавлено в «Послушать позже»': 'Added to Listen later',
+    'Очередь восстановлена. Нажмите воспроизведение.': 'Queue restored. Press play to listen.',
+    'Восстановить': 'Restore',
     'Синхронизировать с вокалом': 'Sync with vocals',
     'Синхронизация выполняется на компьютере. При первом запуске потребуется загрузить модели.': 'Sync runs on your computer. Models need to be downloaded on first use.',
     'Уточняю время строк по вокалу…': 'Refining line timing from vocals…',
@@ -4056,6 +4153,7 @@ exports.importDownloadedAudio = importDownloadedAudio;
 exports.importFiles = importFiles;
 exports.filesFromDrop = filesFromDrop;
 exports.syncNativeLibrary = syncNativeLibrary;
+const audio_storage_js_1 = require("./audio-storage.js");
 const tags_js_1 = require("./tags.js");
 const lrc_js_1 = require("./lrc.js");
 const m3u_js_1 = require("./m3u.js");
@@ -4186,6 +4284,10 @@ async function restoreLibrary() {
     recs.sort((a, b) => a.addedAt - b.addedAt);
     await pool(recs, 4, async (r) => {
         try {
+            if (r.audioMissing) {
+                state_js_1.state.tracks.set(r.id, { ...r.meta, id: r.id, name: r.name, addedAt: r.addedAt, url: '', cover: r.coverBlob ? URL.createObjectURL(r.coverBlob) : null, _coverBlob: r.coverBlob, _audioMissing: true, _unavailable: true });
+                return;
+            }
             if (r.native) {
                 if (native_js_1.isNative)
                     state_js_1.state.tracks.set(r.id, restoreNative(r));
@@ -4235,6 +4337,8 @@ function findTrackByName(base, title) {
 // Для загрузки по ссылке сообщаем об успехе только после записи файла на устройство.
 async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null } = {}) {
     const id = trackId(file);
+    if (state_js_1.state.tracks.get(id)?._audioMissing && await (0, audio_storage_js_1.restoreEvictedAudio)(id, file))
+        return { added: true };
     if (state_js_1.state.tracks.has(id)) {
         if (!coverBlob && !albumInfo)
             return { added: false };
@@ -4328,6 +4432,18 @@ async function importFiles(fileList) {
     const put = ({ rec, t }) => { state_js_1.state.tracks.set(rec.id, t); added++; (0, db_js_1.putFile)(rec); };
     await pool(audio, 4, async (f) => {
         const id = trackId(f);
+        if (state_js_1.state.tracks.get(id)?._audioMissing) {
+            try {
+                if (await (0, audio_storage_js_1.restoreEvictedAudio)(id, f)) {
+                    added++;
+                    return;
+                }
+            }
+            catch {
+                bad++;
+                return;
+            }
+        }
         if (state_js_1.state.tracks.has(id)) {
             copies.push({ f, title: state_js_1.state.tracks.get(id).title });
             return;
@@ -4392,7 +4508,11 @@ async function importFiles(fileList) {
         t.lyrics = p.synced ? { type: 'synced', lines: p.lines, source: 'lrc' } : { type: 'plain', text, source: 'lrc' };
         t.hasLrc = true;
         lrcAttached++;
-        (0, db_js_1.putFile)({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
+        const saved = await (0, db_js_1.getFileChecked)(t.id);
+        if (saved)
+            await (0, db_js_1.putFileChecked)({ ...saved, lrc: text, ...(saved.audioMissing ? { meta: { ...saved.meta, lyrics: t.lyrics, hasLrc: true } } : {}) });
+        else if (t.url)
+            await (0, db_js_1.putFileChecked)({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
         (0, state_js_1.emit)('lyrics', t);
     }
     (0, state_js_1.touchLibrary)();
@@ -4593,6 +4713,166 @@ function jsonp(url, param = 'callback', timeout = 9000) {
 }
 
 };
+defs["library-extras.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.laterItems = laterItems;
+exports.addLater = addLater;
+exports.showLater = showLater;
+exports.showQueueHistory = showQueueHistory;
+exports.audioProfiles = audioProfiles;
+exports.saveAudioProfile = saveAudioProfile;
+exports.applyAudioProfile = applyAudioProfile;
+exports.showAudioProfiles = showAudioProfiles;
+exports.warmLyricsSearch = warmLyricsSearch;
+exports.lyricMatches = lyricMatches;
+exports.playLyricMatch = playLyricMatch;
+const state_js_1 = require("./state.js");
+const player_js_1 = require("./player.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+const lyrics_auto_js_1 = require("./lyrics-auto.js");
+const lyrics_timing_js_1 = require("./lyrics-timing.js");
+const read = key => { try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(v) ? v : [];
+}
+catch {
+    return [];
+} };
+const write = (key, value) => { try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+}
+catch {
+    (0, ui_js_1.toast)('Не удалось сохранить данные на устройстве', 'warn');
+    return false;
+} };
+const LATER = 'puro-listen-later-v1', PROFILES = 'puro-audio-profiles-v1';
+function laterItems() { return read(LATER).filter(x => Array.isArray(x.ids)); }
+function addLater(ids, title) {
+    ids = [...new Set(ids)].filter(state_js_1.getTrack);
+    if (!ids.length)
+        return;
+    const items = laterItems();
+    if (items.some(x => JSON.stringify(x.ids) === JSON.stringify(ids)))
+        return (0, ui_js_1.toast)('Уже в «Послушать позже»', 'info');
+    if (write(LATER, [...items, { id: crypto.randomUUID(), ids, title, at: Date.now() }]))
+        (0, ui_js_1.toast)('Добавлено в «Послушать позже»');
+}
+function showLater() {
+    const api = (0, ui_js_1.openModal)({ title: 'Послушать позже', html: '<div data-later-items></div>' });
+    const paint = () => { api.el.querySelector('[data-later-items]').innerHTML = laterItems().map(x => `<div class="setting"><div><h3>${(0, util_js_1.esc)(x.title)}</h3><p>${x.ids.filter(state_js_1.getTrack).length} треков</p></div><div class="row-btns"><button class="btn btn-soft sm" data-later-play="${(0, util_js_1.esc)(x.id)}">Слушать</button><button class="btn btn-soft sm" data-later-remove="${(0, util_js_1.esc)(x.id)}">Убрать</button></div></div>`).join('') || '<p>Здесь появятся треки и альбомы, которые вы отложите через меню песни или кнопку на странице альбома.</p>'; };
+    api.el.addEventListener('click', e => {
+        const b = e.target.closest('[data-later-play],[data-later-remove]');
+        if (!b)
+            return;
+        if (b.dataset.laterRemove) {
+            write(LATER, laterItems().filter(x => x.id !== b.dataset.laterRemove));
+            paint();
+        }
+        else {
+            const item = laterItems().find(x => x.id === b.dataset.laterPlay);
+            if (item) {
+                (0, player_js_1.playList)(item.ids);
+                api.close();
+            }
+        }
+    });
+    paint();
+}
+function showQueueHistory() {
+    const entries = (0, player_js_1.queueHistory)();
+    (0, ui_js_1.openModal)({ title: 'История очереди', html: '<p>Последние 10 очередей. Восстановление не запускает музыку автоматически.</p>' + (entries.map((x, i) => `<div class="setting"><div><h3>${(0, util_js_1.esc)((0, state_js_1.getTrack)(x.queue[x.idx])?.title || 'Очередь')}</h3><p>${x.queue.length} треков · ${(0, util_js_1.esc)(new Date(x.at).toLocaleString())} · ${(0, util_js_1.fmtTime)(x.position)}</p></div><button class="btn btn-soft sm" data-history="${i}">Восстановить</button></div>`).join('') || '<p>История появится после переключения на другой список песен.</p>'), onMount: api => api.el.addEventListener('click', e => { const b = e.target.closest('[data-history]'); if (!b)
+            return; if ((0, player_js_1.restoreQueue)(entries[+b.dataset.history])) {
+            api.close();
+            (0, ui_js_1.toast)('Очередь восстановлена. Нажмите воспроизведение.');
+        }
+        else
+            (0, ui_js_1.toast)('Аудиофайлы этой очереди недоступны', 'info'); }) });
+}
+function audioProfiles() { return read(PROFILES).filter(x => typeof x.name === 'string' && Array.isArray(x.gains) && x.gains.length === 6 && x.gains.every(v => Number.isFinite(v) && Math.abs(v) <= 12) && Number.isFinite(x.volume) && x.volume >= 0 && x.volume <= 1); }
+function saveAudioProfile(name) {
+    name = String(name || '').trim().slice(0, 60);
+    if (!name)
+        return false;
+    return write(PROFILES, [...audioProfiles().filter(x => x.name !== name), { name, gains: (0, player_js_1.eqGains)().slice(), normalize: !!state_js_1.state.settings.normalize, volume: state_js_1.state.volume }].slice(-20));
+}
+function applyAudioProfile(name) {
+    const p = audioProfiles().find(x => x.name === name);
+    if (!p)
+        return false;
+    (0, state_js_1.setSetting)('eqCustom', p.gains.slice());
+    (0, state_js_1.setSetting)('eq', 'custom');
+    (0, state_js_1.setSetting)('normalize', p.normalize);
+    (0, player_js_1.setVolume)(p.volume);
+    return true;
+}
+function showAudioProfiles() {
+    const api = (0, ui_js_1.openModal)({ title: 'Звуковые профили', html: '<p>Настройте эквалайзер, нормализацию и громкость, затем сохраните профиль, например «Наушники» или «Колонки». Переключение — вручную, отдельно на каждом устройстве.</p><div data-profiles></div>', actions: [{ label: 'Закрыть' }, { label: 'Сохранить текущий звук', primary: true, keep: true, onClick: async () => { const name = await (0, ui_js_1.promptText)({ title: 'Название профиля', label: 'Название', value: 'Наушники' }); if (name && saveAudioProfile(name)) {
+                    paint();
+                    (0, ui_js_1.toast)('Профиль сохранён');
+                } } }] });
+    const paint = () => { api.el.querySelector('[data-profiles]').innerHTML = audioProfiles().map((p, i) => `<div class="setting"><div><h3>${(0, util_js_1.esc)(p.name)}</h3><p>Громкость ${Math.round(p.volume * 100)}% · нормализация ${p.normalize ? 'вкл.' : 'выкл.'}</p></div><div class="row-btns"><button class="btn btn-soft sm" data-profile="${i}">Применить</button><button class="btn btn-soft sm" data-profile-delete="${i}">Удалить</button></div></div>`).join('') || '<p>Сохранённых профилей пока нет.</p>'; };
+    api.el.addEventListener('click', e => { const b = e.target.closest('[data-profile],[data-profile-delete]'); if (!b)
+        return; const profiles = audioProfiles(); if (b.dataset.profile !== undefined) {
+        applyAudioProfile(profiles[+b.dataset.profile]?.name);
+        (0, ui_js_1.toast)('Звуковой профиль применён');
+    }
+    else {
+        profiles.splice(+b.dataset.profileDelete, 1);
+        write(PROFILES, profiles);
+        paint();
+    } });
+    paint();
+}
+let warming;
+const searchedLyrics = new WeakSet();
+function warmLyricsSearch() {
+    if (warming)
+        return warming;
+    warming = (async () => { const tracks = [...state_js_1.state.tracks.values()].filter(t => !searchedLyrics.has(t)); for (let i = 0; i < tracks.length; i += 8)
+        await Promise.all(tracks.slice(i, i + 8).map(async (t) => { await (0, lyrics_auto_js_1.peekLyrics)(t); searchedLyrics.add(t); })); })().finally(() => { warming = null; });
+    return warming;
+}
+function lyricMatches(query) {
+    const q = (0, util_js_1.norm)(query).trim();
+    if (q.length < 2)
+        return [];
+    const results = [];
+    for (const t of state_js_1.state.tracks.values()) {
+        const lines = t.lyrics?.lines || String(t.lyrics?.plain || t.lyrics?.text || '').split('\n').map(text => ({ text }));
+        for (const line of lines)
+            if ((0, util_js_1.norm)(line.text || '').includes(q)) {
+                results.push({ id: t.id, title: t.title, text: line.text, t: t.lyrics?.type === 'synced' && Number.isFinite(line.t) ? line.t : null });
+                if (results.length >= 50)
+                    return results;
+            }
+    }
+    return results;
+}
+async function playLyricMatch(id, time) {
+    const t = (0, state_js_1.getTrack)(id);
+    if (!t || t._audioMissing) {
+        (0, ui_js_1.toast)('Сначала добавьте аудиофайл заново', 'info');
+        return false;
+    }
+    await (0, lyrics_timing_js_1.loadTiming)(t);
+    const jump = () => { if ((0, player_js_1.current)()?.id === id && time !== null)
+        (0, player_js_1.seek)((0, lyrics_timing_js_1.audioTime)(t, time)); };
+    if ((0, player_js_1.current)()?.id === id && player_js_1.audio.readyState >= 1) {
+        jump();
+        if (player_js_1.audio.paused)
+            (0, player_js_1.toggle)();
+    }
+    else {
+        if (time !== null)
+            player_js_1.audio.addEventListener('loadedmetadata', jump, { once: true });
+        (0, player_js_1.playList)([id]);
+    }
+    return true;
+}
+
+};
 defs["library-review.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.metadataProposal = metadataProposal;
@@ -4691,6 +4971,7 @@ exports.audioLink = audioLink;
 exports.downloadAudio = downloadAudio;
 exports.downloadArtwork = downloadArtwork;
 exports.resolveAudioLink = resolveAudioLink;
+exports.probeDownloadService = probeDownloadService;
 const tags_js_1 = require("./tags.js");
 const util_js_1 = require("./util.js");
 const SOUNDCLOUD_SERVICE = 'https://purocielo-audio-service.pipeddahlia1.chatgpt.site/download';
@@ -4987,6 +5268,26 @@ async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
     return { kind: 'album', title: String(data.title || 'SoundCloud').slice(0, 200), artist: String(data.artist || 'SoundCloud').slice(0, 200), artwork: artworkEndpoint(data.artwork),
         tracks: data.tracks.map((t, i) => ({ url: t.url ? publicTrack(t.url) : null, position: i + 1 })) };
 }
+async function probeDownloadService({ timeout = 12000 } = {}) {
+    if (navigator.onLine === false)
+        return { ok: false, code: 'offline', message: 'Устройство сообщает, что нет интернета. Подключитесь к сети и повторите загрузку.' };
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
+    try {
+        const response = await fetch(SOUNDCLOUD_SERVICE.replace(/\/download$/, '/resolve'), { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ url: 'https://soundcloud.com/forss/flickermood' }), signal: controller.signal });
+        if (!response.ok)
+            return { ok: false, code: 'http', status: response.status, message: response.status === 429 ? 'Сервис ограничил частоту запросов. Подождите несколько минут и повторите.' : `Сервис ответил с ошибкой HTTP ${response.status}. Попробуйте позже.` };
+        const data = await response.json();
+        if (!data || !['track', 'album', 'playlist'].includes(data.kind))
+            return { ok: false, code: 'unexpected', message: 'Получен неожиданный ответ сервиса. Попробуйте позже.' };
+        return { ok: true, code: 'reachable', message: 'Сервис доступен и отвечает. Это не гарантирует скачивание конкретного трека: запись может быть удалена, закрыта или недоступна в регионе сервиса. Повторите загрузку; если ошибка остаётся, попробуйте другой трек.' };
+    }
+    catch (e) {
+        return { ok: false, code: controller.signal.aborted ? 'timeout' : 'network', message: controller.signal.aborted ? 'Сервис не ответил за 12 секунд. Попробуйте другую сеть или повторите позже.' : 'Браузер не смог связаться с сервисом. Возможны проблемы сети, DNS, сертификата или блокировка запроса. Точную причину браузер не сообщает. Попробуйте другую сеть.' };
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
 
 };
 defs["link-import.js"]=function(module,exports,require){"use strict";
@@ -4994,6 +5295,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.openDownloadQueue = openDownloadQueue;
 exports.initLinkImport = initLinkImport;
 exports.openLinkImport = openLinkImport;
+const download_check_js_1 = require("./download-check.js");
 const link_download_js_1 = require("./link-download.js");
 const importer_js_1 = require("./importer.js");
 const icons_js_1 = require("./icons.js");
@@ -5078,7 +5380,7 @@ function openDownloadQueue() {
 const forms = () => [...document.querySelectorAll('.link-import')];
 function markup() {
     const id = 'audio-link-' + (++formNumber);
-    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p><button class="btn btn-soft sm" type="button" data-link-queue>Очередь загрузок</button></form>`;
+    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${(0, icons_js_1.icon)('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${(0, icons_js_1.icon)('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p><button class="btn btn-soft sm" type="button" data-link-check hidden>Проверить соединение</button><button class="btn btn-soft sm" type="button" data-link-queue>Очередь загрузок</button></form>`;
 }
 function paint() {
     for (const form of forms()) {
@@ -5098,6 +5400,7 @@ function paint() {
         status.hidden = !message;
         status.classList.toggle('error', error);
         status.textContent = message;
+        form.querySelector('[data-link-check]').hidden = !error || !!job;
     }
 }
 function bind(form) {
@@ -5115,6 +5418,7 @@ function bind(form) {
         saveQueue();
         await runQueue();
     });
+    form.querySelector('[data-link-check]').onclick = download_check_js_1.checkDownloadConnection;
     form.querySelector('[data-link-queue]').onclick = openDownloadQueue;
     form.querySelector('[data-link-cancel]').addEventListener('click', () => { if (phase !== 'saving')
         job?.abort(); });
@@ -5473,6 +5777,8 @@ function toggleLocalAlignment() {
         (0, state_js_1.emit)('lyrics', (0, player_js_1.current)());
 }
 async function wavFor(track, valid) {
+    if (track._audioMissing || !track.url)
+        throw new Error('Сначала добавьте аудиофайл заново');
     if (track.duration > 900)
         throw new Error('Поддерживаются песни до 15 минут');
     const response = await fetch(track.url);
@@ -5756,9 +6062,11 @@ async function identifyArtist(t) {
 }
 // Текст, который уже лежит на устройстве (свой, точный или из кэша), — без интернета. Нужен, чтобы честно посчитать «песни без текста».
 async function peekLyrics(t) {
-    if (!t || t.lyrics)
-        return !!t?.lyrics;
+    if (!t)
+        return false;
     if (!t._manualChecked && await applyManual(t))
+        return true;
+    if (t.lyrics)
         return true;
     for (const k of [okKey(t), hitKey(t), `v9|${songKey(t)}`, keyOf(t)]) {
         const r = await (0, db_js_1.lyGet)(k).catch(() => null);
@@ -6265,7 +6573,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.17.1/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.18.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7167,7 +7475,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.17.1. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.18.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -7434,6 +7742,75 @@ function dismissElement(el) {
 }
 
 };
+defs["music-cache.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.restoreEvictedAudio = void 0;
+exports.evictAudio = evictAudio;
+exports.showMusicCache = showMusicCache;
+var audio_storage_js_1 = require("./audio-storage.js");
+Object.defineProperty(exports, "restoreEvictedAudio", { enumerable: true, get: function () { return audio_storage_js_1.restoreEvictedAudio; } });
+const db_js_1 = require("./db.js");
+const state_js_1 = require("./state.js");
+const player_js_1 = require("./player.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+const size = n => (n / 1024 / 1024).toFixed(1) + ' МБ';
+async function evictAudio(id) {
+    const record = await (0, db_js_1.getFileChecked)(id), track = state_js_1.state.tracks.get(id);
+    if (!record?.blob || record.native || !track)
+        return false;
+    // Keep metadata and identifiers: playlists, likes and lyric corrections still reference this ID.
+    const { url, cover, _tagCover, _coverBlob, ...meta } = track;
+    const saved = { ...record, blob: undefined, audioMissing: true, meta, coverBlob: record.coverBlob || _coverBlob };
+    await (0, db_js_1.putFileChecked)(saved);
+    (0, player_js_1.rememberQueue)();
+    (0, player_js_1.purge)([id]);
+    if (url?.startsWith('blob:'))
+        URL.revokeObjectURL(url);
+    track.url = '';
+    track._audioMissing = true;
+    track._unavailable = true;
+    (0, state_js_1.touchLibrary)();
+    return true;
+}
+async function showMusicCache() {
+    const api = (0, ui_js_1.openModal)({ title: 'Скачанная музыка', wide: true, html: '<p>Подсчитываю размер…</p>' });
+    const paint = async () => {
+        const records = new Map((await (0, db_js_1.allFiles)() || []).map(x => [x.id, x]));
+        const groups = [...(0, state_js_1.derived)().groups.values()].map(g => ({ ...g, bytes: g.tracks.reduce((n, t) => n + (records.get(t.id)?.blob?.size || 0), 0) })).filter(g => g.bytes);
+        api.el.querySelector('.modal-body').innerHTML = '<p>Удаляется только аудио из хранилища приложения. Обложки, тексты, лайки и плейлисты останутся. Для повторного прослушивания добавьте тот же файл или скачайте трек по прежней ссылке. Файлы в выбранной папке не затрагиваются.</p>' + (groups.map(g => `<div class="setting"><div><h3>${(0, util_js_1.esc)(g.name)}</h3><p>${(0, util_js_1.esc)(g.artist || '')} · ${size(g.bytes)}</p></div><button class="btn btn-soft sm" data-evict="${(0, util_js_1.esc)(g.key)}">Удалить аудио</button></div>`).join('') || '<p>Аудиофайлов в хранилище приложения нет.</p>');
+    };
+    api.el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-evict]');
+        if (!b || b.disabled)
+            return;
+        const g = (0, state_js_1.derived)().groups.get(b.dataset.evict);
+        if (!g)
+            return;
+        if (!await (0, ui_js_1.confirmBox)({ title: 'Удалить аудио с устройства?', text: `«${g.name}»: записи треков и плейлисты останутся. Чтобы слушать снова, потребуется исходный файл или повторное скачивание.`, ok: 'Удалить аудио', danger: true }))
+            return;
+        b.disabled = true;
+        try {
+            for (const t of g.tracks)
+                await evictAudio(t.id);
+            await paint();
+            (0, ui_js_1.toast)('Аудио удалено, записи в медиатеке сохранены');
+        }
+        catch {
+            b.disabled = false;
+            (0, ui_js_1.toast)('Не удалось удалить часть аудио. Проверьте доступ к хранилищу.', 'warn');
+            await paint();
+        }
+    });
+    try {
+        await paint();
+    }
+    catch {
+        api.el.querySelector('.modal-body').textContent = 'Не удалось прочитать хранилище';
+    }
+}
+
+};
 defs["native.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.onNativeFetch = exports.nativeFetchText = exports.forgetFile = exports.pickFiles = exports.setPlayback = exports.folderName = exports.rescan = exports.pickFolder = exports.RemoteFile = exports.isNativeId = exports.nativeId = exports.nativeUrl = exports.isNative = exports.bridge = void 0;
@@ -7548,6 +7925,7 @@ exports.setPane = setPane;
 exports.openNP = openNP;
 exports.closeNP = closeNP;
 exports.initPlayerUI = initPlayerUI;
+const library_extras_js_1 = require("./library-extras.js");
 const lyrics_timing_js_1 = require("./lyrics-timing.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
 const translate_js_1 = require("./translate.js");
@@ -7874,11 +8252,11 @@ function qRow(id, i, kind) {
 function renderQueue() {
     const q = player_js_1.P.queue;
     if (!q.length) {
-        qBox.innerHTML = `<div class="ly-empty">${(0, icons_js_1.icon)('queue')}<h3>Очередь пуста</h3><p>Запустите альбом, плейлист или трек — они появятся здесь.</p></div>`;
+        qBox.innerHTML = `<div class="ly-empty">${(0, icons_js_1.icon)('queue')}<h3>Очередь пуста</h3><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><p>Запустите альбом, плейлист или трек — они появятся здесь.</p></div>`;
         return;
     }
     const before = q.slice(Math.max(0, player_js_1.P.idx - 15), player_js_1.P.idx), after = q.slice(player_js_1.P.idx + 1);
-    qBox.innerHTML = `<div class="q-head"><h3>Очередь</h3><div class="q-tools">
+    qBox.innerHTML = `<div class="q-head"><h3>Очередь</h3><div class="q-tools"><button class="btn btn-soft sm" data-action="queue-history">История</button>
       <button class="icon-btn ${player_js_1.P.shuffle ? 'on' : ''}" data-act="shuffle" aria-label="Перемешать">${(0, icons_js_1.icon)('shuffle')}</button>
       <button class="icon-btn ${player_js_1.P.repeat !== 'off' ? 'on' : ''}" data-act="repeat" aria-label="Повтор">${(0, icons_js_1.icon)(player_js_1.P.repeat === 'one' ? 'repeat-one' : 'repeat')}</button>
       ${after.length ? '<button class="btn btn-soft sm" data-qclear>Очистить</button>' : ''}</div></div>
@@ -8184,7 +8562,7 @@ function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{ icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [{ icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
         if ((0, translate_js_1.canTranslate)(t.lyrics))
             extra.push({ icon: 'translate', label: state_js_1.state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state_js_1.state.settings.lyTranslate = !state_js_1.state.settings.lyTranslate;
@@ -8268,6 +8646,9 @@ defs["player.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sleepState = exports.isPlaying = exports.normInfo = exports.current = exports.eqGains = exports.EQ_PRESETS = exports.EQ_BANDS = exports.getAnalyser = exports.P = exports.audio = void 0;
 exports.restorePlayback = restorePlayback;
+exports.queueHistory = queueHistory;
+exports.rememberQueue = rememberQueue;
+exports.restoreQueue = restoreQueue;
 exports.playList = playList;
 exports.playTrackInQueue = playTrackInQueue;
 exports.toggle = toggle;
@@ -8288,6 +8669,7 @@ exports.purge = purge;
 exports.setSpeed = setSpeed;
 exports.setSleep = setSleep;
 const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
 const util_js_1 = require("./util.js");
 const loudness_js_1 = require("./loudness.js");
 exports.audio = new Audio();
@@ -8578,6 +8960,15 @@ function load(autoplay = true, { fadeIn = 0 } = {}) {
     const t = (0, exports.current)();
     if (!t)
         return;
+    if (t._audioMissing) {
+        exports.audio.pause();
+        exports.audio.removeAttribute('src');
+        exports.audio.load();
+        (0, state_js_1.emit)('track', t);
+        (0, state_js_1.emit)('queue');
+        (0, ui_js_1.toast)('Добавьте аудиофайл заново, чтобы слушать эту песню', 'info');
+        return;
+    }
     if (!fadeIn)
         stopFade();
     cancelAnimationFrame(gapRaf);
@@ -8609,7 +9000,57 @@ function load(autoplay = true, { fadeIn = 0 } = {}) {
     (0, state_js_1.pushRecent)(t.id);
     updateMediaSession(t);
 }
+const HISTORY_KEY = 'puro-queue-history-v1';
+function queueHistory() {
+    try {
+        return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]').filter(x => Array.isArray(x.queue)).slice(0, 10);
+    }
+    catch {
+        return [];
+    }
+}
+function rememberQueue() {
+    if (!(0, exports.current)())
+        return;
+    const entry = { queue: exports.P.queue.slice(), orig: exports.P.orig?.slice(), idx: exports.P.idx, position: exports.audio.currentTime || 0, shuffle: exports.P.shuffle, repeat: exports.P.repeat, at: Date.now() };
+    const history = queueHistory().filter(x => JSON.stringify(x.queue) !== JSON.stringify(entry.queue));
+    try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...history].slice(0, 10)));
+    }
+    catch {
+        (0, ui_js_1.toast)('Не удалось сохранить историю очереди', 'warn');
+    }
+}
+function restoreQueue(entry) {
+    const available = id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing;
+    const ids = entry.queue.filter(available);
+    if (!ids.length)
+        return false;
+    rememberQueue();
+    exports.P.queue = ids;
+    exports.P.orig = entry.orig?.filter(available) || null;
+    exports.P.idx = Math.max(0, ids.indexOf(entry.queue[entry.idx]));
+    exports.P.shuffle = !!entry.shuffle;
+    exports.P.repeat = ['off', 'one', 'all'].includes(entry.repeat) ? entry.repeat : 'off';
+    const id = ids[exports.P.idx], position = id === entry.queue[entry.idx] ? entry.position : 0;
+    exports.audio.addEventListener('loadedmetadata', () => { if ((0, exports.current)()?.id === id) {
+        seek(Math.max(0, Number(position) || 0));
+        saveSession();
+    } }, { once: true });
+    load(false);
+    (0, state_js_1.emit)('modes');
+    return true;
+}
 function playList(ids, start = 0, { shuffle } = {}) {
+    if ((0, state_js_1.getTrack)(ids[start])?._audioMissing) {
+        (0, ui_js_1.toast)('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000);
+        return;
+    }
+    const selected = ids[start];
+    ids = ids.filter(id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing);
+    start = Math.max(0, ids.indexOf(selected));
+    if (ids.length)
+        rememberQueue();
     ids = ids.filter(id => (0, state_js_1.getTrack)(id));
     if (!ids.length)
         return;
@@ -8636,7 +9077,7 @@ function playTrackInQueue(i) {
     }
 }
 function toggle() {
-    if (!(0, exports.current)())
+    if (!(0, exports.current)() || (0, exports.current)()._audioMissing)
         return;
     ensureGraph();
     if (exports.audio.paused) {
@@ -8725,7 +9166,7 @@ function toggleShuffle() {
 function cycleRepeat() { exports.P.repeat = exports.P.repeat === 'off' ? 'all' : exports.P.repeat === 'all' ? 'one' : 'off'; (0, state_js_1.emit)('modes'); }
 // ----- очередь -----
 function addNext(ids) {
-    ids = [].concat(ids).filter(id => (0, state_js_1.getTrack)(id));
+    ids = [].concat(ids).filter(id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing);
     if (!ids.length)
         return;
     if (exports.P.idx < 0)
@@ -8736,7 +9177,7 @@ function addNext(ids) {
     (0, state_js_1.emit)('queue');
 }
 function addToQueue(ids) {
-    ids = [].concat(ids).filter(id => (0, state_js_1.getTrack)(id));
+    ids = [].concat(ids).filter(id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing);
     if (!ids.length)
         return;
     if (exports.P.idx < 0)
@@ -11306,6 +11747,7 @@ exports.settingsView = settingsView;
 exports.duplicatesView = duplicatesView;
 exports.fixView = fixView;
 exports.sidebarPlaylists = sidebarPlaylists;
+const library_extras_js_1 = require("./library-extras.js");
 const diagnostics_js_1 = require("./diagnostics.js");
 const lyrics_connection_js_1 = require("./lyrics-connection.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
@@ -11566,7 +12008,7 @@ function libraryView(tab = 'albums') {
     const actions = native_js_1.isNative ? `<button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}Папка</button>` : `<button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Добавить</button>`;
     const title = tab === 'media' ? 'Медиатека' : 'Библиотека';
     const sub = tab === 'media' ? `${(0, util_js_1.plural)(d.albums.length, ['альбом', 'альбома', 'альбомов'])} · ${(0, util_js_1.plural)(d.singles.length, ['сингл', 'сингла', 'синглов'])}` : (0, util_js_1.plural)(d.all.length, ['песня', 'песни', 'песен']);
-    let h = pageHead(title, sub, actions) + tabs;
+    let h = pageHead(title, sub, actions) + `<div class="row-btns"><button class="btn btn-soft sm" data-action="listen-later">Послушать позже</button><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><button class="btn btn-soft sm" data-action="music-cache">Скачанная музыка</button></div>` + tabs;
     let body = '';
     if (tab === 'media') {
         const rel = [...d.albums, ...d.singles].sort((a, b) => a.name.localeCompare(b.name, 'ru', { sensitivity: 'base' }));
@@ -11606,7 +12048,7 @@ function albumView(key) {
         art: (0, exports.cov)(g.cover, g.key), eyebrow: g.tracks.length > 1 ? 'Альбом' : 'Сингл', title: g.name, bg: g.cover,
         subHTML: (0, exports.artistLinks)(g.artists),
         meta: `${meta}${meta ? ' · ' : ''}${(0, util_js_1.plural)(g.tracks.length, ['песня', 'песни', 'песен'])}, ${(0, util_js_1.fmtTotal)(total)}`,
-        actions: playBtns('play-album', 'shuffle-album', `data-key="${(0, util_js_1.esc)(g.key)}"`) + `<button class="icon-btn lg" data-action="album-menu" data-key="${(0, util_js_1.esc)(g.key)}" aria-label="Ещё">${(0, icons_js_1.icon)('more')}</button>`,
+        actions: `<button class="btn btn-soft sm" data-action="later-album" data-key="${(0, util_js_1.esc)(g.key)}">Послушать позже</button>` + playBtns('play-album', 'shuffle-album', `data-key="${(0, util_js_1.esc)(g.key)}"`) + `<button class="icon-btn lg" data-action="album-menu" data-key="${(0, util_js_1.esc)(g.key)}" aria-label="Ещё">${(0, icons_js_1.icon)('more')}</button>`,
     }) + `<div class="detail">${trackList(g.tracks, {})}</div>`;
 }
 // ---------- страница артиста ----------
@@ -11791,7 +12233,7 @@ function statsView(period = 'month') {
 function notFound() { return `<div class="empty"><div class="empty-icon">${(0, icons_js_1.icon)('disc')}</div><h2>Не найдено</h2><p>Возможно, библиотека была очищена.</p><a class="btn btn-primary" href="#/home">На главную</a></div>`; }
 // ---------- поиск ----------
 function searchView(q = '') {
-    return pageHead('Поиск') + `<div class="search-box big">${(0, icons_js_1.icon)('search')}<input class="search-input input-bare" type="search" placeholder="Песни, альбомы, артисты, плейлисты" autocomplete="off" value="${(0, util_js_1.esc)(q)}" id="search-main"></div><div id="search-results">${searchResults(q)}</div>`;
+    return pageHead('Поиск') + `<div class="search-box big">${(0, icons_js_1.icon)('search')}<input class="search-input input-bare" type="search" placeholder="Песни, альбомы, артисты, строки текста" autocomplete="off" value="${(0, util_js_1.esc)(q)}" id="search-main"></div><div id="search-results">${searchResults(q)}</div>`;
 }
 const scLink = q => `<a class="sc-link" href="https://soundcloud.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">${(0, icons_js_1.icon)('search')}Искать «${(0, util_js_1.esc)(q)}» на SoundCloud<span>откроется на сайте SoundCloud</span></a>`;
 function searchResults(q) {
@@ -11805,7 +12247,8 @@ function searchResults(q) {
     const singles = d.singles.filter(g => all(`${g.name} ${g.artist}`));
     const artists = d.artistList.filter(a => all(a.name));
     const pls = state_js_1.state.playlists.filter(p => all(p.name));
-    if (!songs.length && !albums.length && !singles.length && !artists.length && !pls.length)
+    const matches = (0, library_extras_js_1.lyricMatches)(q);
+    if (!matches.length && !songs.length && !albums.length && !singles.length && !artists.length && !pls.length)
         return `<div class="empty compact"><div class="empty-icon">${(0, icons_js_1.icon)('search')}</div><h2>Ничего не найдено</h2><p>По запросу «${(0, util_js_1.esc)(q)}» в вашей библиотеке нет совпадений.</p></div>` + scLink(q);
     let h = '';
     if (artists.length)
@@ -11818,6 +12261,8 @@ function searchResults(q) {
         h += section('Плейлисты', rail(pls.map(playlistCard).join('')));
     if (songs.length)
         h += section('Песни', trackList(songs.slice(0, 60), { cover: true }));
+    if (matches.length)
+        h += section('В сохранённых текстах', '<p class="hint">Поиск по текстам на этом устройстве. Строки с таймкодами можно прослушать.</p>' + matches.map(m => `<button class="pl-pick" data-action="lyric-jump" data-id="${(0, util_js_1.esc)(m.id)}" ${m.t !== null ? `data-time="${m.t}"` : ''}><span><b>${(0, util_js_1.esc)(m.title)}</b><small>${m.t !== null ? (0, util_js_1.fmtTime)(m.t) + ' · ' : ''}${(0, util_js_1.esc)(m.text)}</small></span></button>`).join(''));
     return h + scLink(q);
 }
 // ---------- профиль и настройки ----------
@@ -11915,8 +12360,10 @@ function settingsView() {
       <div class="settings">
         ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
+        ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
+        ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.17.1. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.18.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}

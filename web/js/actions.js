@@ -1,3 +1,4 @@
+import { addLater } from './library-extras.js';
 import { openTrackInfo } from './tagedit.js';
 import { addToPlaylist, createPlaylist, derived, getTrack, playlistTracks, removeFromPlaylist, removeTracks, setSetting, state, toggleLike } from './state.js';
 import { forgetFile } from './native.js';
@@ -79,6 +80,7 @@ export function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
         return;
     const liked = state.likes.has(id);
     const items = [
+        { icon: 'plus', label: 'Послушать позже', onClick: () => addLater([id], t.title) },
         ...extra,
         ...(np ? [{ icon: 'speed', label: `Скорость: ${fmtSpeed(state.settings.speed || 1)}`, keep: true, onClick: () => speedMenu(anchor) }, { sep: true }] : []),
         { icon: 'next2', label: 'Играть следующим', onClick: () => { addNext(id); toast('Добавлено: следующим'); } },

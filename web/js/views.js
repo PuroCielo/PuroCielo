@@ -1,3 +1,4 @@
+import { lyricMatches } from './library-extras.js';
 import { availability } from './diagnostics.js';
 import { desktopConnected, desktopConnecting, desktopRemembered, windowsDownload } from './lyrics-connection.js';
 import { canAlignLocally, localAlignmentEnabled } from './lyrics-align.js';
@@ -243,7 +244,7 @@ export function libraryView(tab = 'albums') {
     const actions = isNative ? `<button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${icon('folder')}Папка</button>` : `<button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Добавить</button>`;
     const title = tab === 'media' ? 'Медиатека' : 'Библиотека';
     const sub = tab === 'media' ? `${plural(d.albums.length, ['альбом', 'альбома', 'альбомов'])} · ${plural(d.singles.length, ['сингл', 'сингла', 'синглов'])}` : plural(d.all.length, ['песня', 'песни', 'песен']);
-    let h = pageHead(title, sub, actions) + tabs;
+    let h = pageHead(title, sub, actions) + `<div class="row-btns"><button class="btn btn-soft sm" data-action="listen-later">Послушать позже</button><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><button class="btn btn-soft sm" data-action="music-cache">Скачанная музыка</button></div>` + tabs;
     let body = '';
     if (tab === 'media') {
         const rel = [...d.albums, ...d.singles].sort((a, b) => a.name.localeCompare(b.name, 'ru', { sensitivity: 'base' }));
@@ -283,7 +284,7 @@ export function albumView(key) {
         art: cov(g.cover, g.key), eyebrow: g.tracks.length > 1 ? 'Альбом' : 'Сингл', title: g.name, bg: g.cover,
         subHTML: artistLinks(g.artists),
         meta: `${meta}${meta ? ' · ' : ''}${plural(g.tracks.length, ['песня', 'песни', 'песен'])}, ${fmtTotal(total)}`,
-        actions: playBtns('play-album', 'shuffle-album', `data-key="${esc(g.key)}"`) + `<button class="icon-btn lg" data-action="album-menu" data-key="${esc(g.key)}" aria-label="Ещё">${icon('more')}</button>`,
+        actions: `<button class="btn btn-soft sm" data-action="later-album" data-key="${esc(g.key)}">Послушать позже</button>` + playBtns('play-album', 'shuffle-album', `data-key="${esc(g.key)}"`) + `<button class="icon-btn lg" data-action="album-menu" data-key="${esc(g.key)}" aria-label="Ещё">${icon('more')}</button>`,
     }) + `<div class="detail">${trackList(g.tracks, {})}</div>`;
 }
 // ---------- страница артиста ----------
@@ -468,7 +469,7 @@ export function statsView(period = 'month') {
 function notFound() { return `<div class="empty"><div class="empty-icon">${icon('disc')}</div><h2>Не найдено</h2><p>Возможно, библиотека была очищена.</p><a class="btn btn-primary" href="#/home">На главную</a></div>`; }
 // ---------- поиск ----------
 export function searchView(q = '') {
-    return pageHead('Поиск') + `<div class="search-box big">${icon('search')}<input class="search-input input-bare" type="search" placeholder="Песни, альбомы, артисты, плейлисты" autocomplete="off" value="${esc(q)}" id="search-main"></div><div id="search-results">${searchResults(q)}</div>`;
+    return pageHead('Поиск') + `<div class="search-box big">${icon('search')}<input class="search-input input-bare" type="search" placeholder="Песни, альбомы, артисты, строки текста" autocomplete="off" value="${esc(q)}" id="search-main"></div><div id="search-results">${searchResults(q)}</div>`;
 }
 const scLink = q => `<a class="sc-link" href="https://soundcloud.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">${icon('search')}Искать «${esc(q)}» на SoundCloud<span>откроется на сайте SoundCloud</span></a>`;
 export function searchResults(q) {
@@ -482,7 +483,8 @@ export function searchResults(q) {
     const singles = d.singles.filter(g => all(`${g.name} ${g.artist}`));
     const artists = d.artistList.filter(a => all(a.name));
     const pls = state.playlists.filter(p => all(p.name));
-    if (!songs.length && !albums.length && !singles.length && !artists.length && !pls.length)
+    const matches = lyricMatches(q);
+    if (!matches.length && !songs.length && !albums.length && !singles.length && !artists.length && !pls.length)
         return `<div class="empty compact"><div class="empty-icon">${icon('search')}</div><h2>Ничего не найдено</h2><p>По запросу «${esc(q)}» в вашей библиотеке нет совпадений.</p></div>` + scLink(q);
     let h = '';
     if (artists.length)
@@ -495,6 +497,7 @@ export function searchResults(q) {
         h += section('Плейлисты', rail(pls.map(playlistCard).join('')));
     if (songs.length)
         h += section('Песни', trackList(songs.slice(0, 60), { cover: true }));
+    if (matches.length) h += section('В сохранённых текстах', '<p class="hint">Поиск по текстам на этом устройстве. Строки с таймкодами можно прослушать.</p>' + matches.map(m => `<button class="pl-pick" data-action="lyric-jump" data-id="${esc(m.id)}" ${m.t !== null ? `data-time="${m.t}"` : ''}><span><b>${esc(m.title)}</b><small>${m.t !== null ? fmtTime(m.t) + ' · ' : ''}${esc(m.text)}</small></span></button>`).join(''));
     return h + scLink(q);
 }
 // ---------- профиль и настройки ----------
@@ -593,6 +596,8 @@ export function settingsView() {
       <div class="settings">
         ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
+        ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
+        ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
         ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия __APP_VERSION__. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}

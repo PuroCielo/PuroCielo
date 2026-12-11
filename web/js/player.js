@@ -1,4 +1,5 @@
 import { bumpPlay, emit, getTrack, on, pushRecent, save, state } from './state.js';
+import { toast } from './ui.js';
 import { clamp, shuffleArray } from './util.js';
 import { gainFor, guessGain, loadLoud, measure } from './loudness.js';
 
@@ -248,6 +249,7 @@ function load(autoplay = true, { fadeIn = 0 } = {}) {
     const t = current();
     if (!t)
         return;
+    if (t._audioMissing) { audio.pause(); audio.removeAttribute('src'); audio.load(); emit('track', t); emit('queue'); toast('Добавьте аудиофайл заново, чтобы слушать эту песню', 'info'); return; }
     if (!fadeIn)
         stopFade();
     cancelAnimationFrame(gapRaf);
@@ -278,7 +280,34 @@ function load(autoplay = true, { fadeIn = 0 } = {}) {
     pushRecent(t.id);
     updateMediaSession(t);
 }
+const HISTORY_KEY = 'puro-queue-history-v1';
+export function queueHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]').filter(x => Array.isArray(x.queue)).slice(0, 10); } catch { return []; }
+}
+export function rememberQueue() {
+    if (!current()) return;
+    const entry = { queue: P.queue.slice(), orig: P.orig?.slice(), idx: P.idx, position: audio.currentTime || 0, shuffle: P.shuffle, repeat: P.repeat, at: Date.now() };
+    const history = queueHistory().filter(x => JSON.stringify(x.queue) !== JSON.stringify(entry.queue));
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify([entry, ...history].slice(0, 10))); } catch { toast('Не удалось сохранить историю очереди', 'warn'); }
+}
+export function restoreQueue(entry) {
+    const available = id => getTrack(id) && !getTrack(id)._audioMissing;
+    const ids = entry.queue.filter(available);
+    if (!ids.length) return false;
+    rememberQueue();
+    P.queue = ids; P.orig = entry.orig?.filter(available) || null;
+    P.idx = Math.max(0, ids.indexOf(entry.queue[entry.idx]));
+    P.shuffle = !!entry.shuffle; P.repeat = ['off', 'one', 'all'].includes(entry.repeat) ? entry.repeat : 'off';
+    const id = ids[P.idx], position = id === entry.queue[entry.idx] ? entry.position : 0;
+    audio.addEventListener('loadedmetadata', () => { if (current()?.id === id) { seek(Math.max(0, Number(position) || 0)); saveSession(); } }, { once: true });
+    load(false); emit('modes'); return true;
+}
 export function playList(ids, start = 0, { shuffle } = {}) {
+    if (getTrack(ids[start])?._audioMissing) { toast('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000); return; }
+    const selected = ids[start];
+    ids = ids.filter(id => getTrack(id) && !getTrack(id)._audioMissing);
+    start = Math.max(0, ids.indexOf(selected));
+    if (ids.length) rememberQueue();
     ids = ids.filter(id => getTrack(id));
     if (!ids.length)
         return;
@@ -303,7 +332,7 @@ export function playTrackInQueue(i) { if (i >= 0 && i < P.queue.length) {
     load();
 } }
 export function toggle() {
-    if (!current())
+    if (!current() || current()._audioMissing)
         return;
     ensureGraph();
     if (audio.paused) {
@@ -390,7 +419,7 @@ export function toggleShuffle() {
 export function cycleRepeat() { P.repeat = P.repeat === 'off' ? 'all' : P.repeat === 'all' ? 'one' : 'off'; emit('modes'); }
 // ----- очередь -----
 export function addNext(ids) {
-    ids = [].concat(ids).filter(id => getTrack(id));
+    ids = [].concat(ids).filter(id => getTrack(id) && !getTrack(id)._audioMissing);
     if (!ids.length)
         return;
     if (P.idx < 0)
@@ -401,7 +430,7 @@ export function addNext(ids) {
     emit('queue');
 }
 export function addToQueue(ids) {
-    ids = [].concat(ids).filter(id => getTrack(id));
+    ids = [].concat(ids).filter(id => getTrack(id) && !getTrack(id)._audioMissing);
     if (!ids.length)
         return;
     if (P.idx < 0)

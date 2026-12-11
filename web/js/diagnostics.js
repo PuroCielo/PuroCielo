@@ -11,6 +11,7 @@ export function recordDiagnostic(code) {
     try { localStorage.setItem(KEY, JSON.stringify(events)); } catch {}
 }
 export function availability(t) {
+    if (t?._audioMissing) return 'Аудио удалено с устройства';
     if (t?._unavailable) return 'Файл недоступен';
     if (t?.url?.startsWith('blob:')) return 'На устройстве';
     if (t?.id?.startsWith('n:')) return 'В папке устройства';

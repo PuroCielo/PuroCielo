@@ -1,3 +1,4 @@
+import { checkDownloadConnection } from './download-check.js';
 import { downloadAudio, downloadArtwork, resolveAudioLink } from './link-download.js';
 import { importDownloadedAudio } from './importer.js';
 import { icon } from './icons.js';
@@ -53,7 +54,7 @@ export function openDownloadQueue() {
 const forms = () => [...document.querySelectorAll('.link-import')];
 function markup() {
     const id = 'audio-link-' + (++formNumber);
-    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${icon('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${icon('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p><button class="btn btn-soft sm" type="button" data-link-queue>Очередь загрузок</button></form>`;
+    return `<form class="link-import"><label for="${id}">Загрузить по ссылке</label><div class="link-import-entry"><input id="${id}" name="audio-url" type="text" inputmode="url" placeholder="https://soundcloud.com/…" required autocomplete="off" spellcheck="false" aria-describedby="${id}-hint"><button class="icon-btn" type="submit" title="Скачать в медиатеку" aria-label="Скачать в медиатеку">${icon('download')}</button><button class="icon-btn" type="button" data-link-cancel title="Отменить загрузку" aria-label="Отменить загрузку" hidden>${icon('close')}</button></div><small id="${id}-hint">SoundCloud или прямая ссылка на аудио · до 100 МБ</small><progress max="100" hidden aria-label="Загрузка аудио"></progress><p class="link-import-status" role="status" aria-live="polite" hidden></p><button class="btn btn-soft sm" type="button" data-link-check hidden>Проверить соединение</button><button class="btn btn-soft sm" type="button" data-link-queue>Очередь загрузок</button></form>`;
 }
 function paint() {
     for (const form of forms()) {
@@ -70,6 +71,7 @@ function paint() {
         status.hidden = !message;
         status.classList.toggle('error', error);
         status.textContent = message;
+        form.querySelector('[data-link-check]').hidden = !error || !!job;
     }
 }
 function bind(form) {
@@ -81,6 +83,7 @@ function bind(form) {
         if (queue.length >= 100) { toast('В очереди уже 100 ссылок. Очистите завершённые загрузки.', 'info'); return; }
         queue.push({ id: crypto.randomUUID(), url: lastURL, status: 'pending' });
         saveQueue(); await runQueue();    });
+    form.querySelector('[data-link-check]').onclick = checkDownloadConnection;
     form.querySelector('[data-link-queue]').onclick = openDownloadQueue;
     form.querySelector('[data-link-cancel]').addEventListener('click', () => { if (phase !== 'saving') job?.abort(); });
     paint();
