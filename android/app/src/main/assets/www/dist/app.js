@@ -7865,7 +7865,7 @@ function restoreQueue(entry) {
     rememberQueue();
     exports.P.queue = ids;
     exports.P.orig = entry.orig?.filter(available) || null;
-    exports.P.idx = Math.max(0, ids.indexOf(entry.queue[entry.idx]));
+    exports.P.idx = Math.min(ids.length - 1, entry.queue.slice(0, entry.idx).filter(available).length);
     exports.P.shuffle = !!entry.shuffle;
     exports.P.repeat = ['off', 'one', 'all'].includes(entry.repeat) ? entry.repeat : 'off';
     const id = ids[exports.P.idx], position = id === entry.queue[entry.idx] ? entry.position : 0;
@@ -7882,9 +7882,10 @@ function playList(ids, start = 0, { shuffle } = {}) {
         (0, ui_js_1.toast)('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000);
         return;
     }
-    const selected = ids[start];
-    ids = ids.filter(id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing);
-    start = Math.max(0, ids.indexOf(selected));
+    const available = id => (0, state_js_1.getTrack)(id) && !(0, state_js_1.getTrack)(id)._audioMissing;
+    start = ids.slice(0, start).filter(available).length;
+    ids = ids.filter(available);
+    start = Math.min(start, Math.max(0, ids.length - 1));
     if (ids.length)
         rememberQueue();
     ids = ids.filter(id => (0, state_js_1.getTrack)(id));

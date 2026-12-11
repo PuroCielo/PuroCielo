@@ -296,7 +296,7 @@ export function restoreQueue(entry) {
     if (!ids.length) return false;
     rememberQueue();
     P.queue = ids; P.orig = entry.orig?.filter(available) || null;
-    P.idx = Math.max(0, ids.indexOf(entry.queue[entry.idx]));
+    P.idx = Math.min(ids.length - 1, entry.queue.slice(0, entry.idx).filter(available).length);
     P.shuffle = !!entry.shuffle; P.repeat = ['off', 'one', 'all'].includes(entry.repeat) ? entry.repeat : 'off';
     const id = ids[P.idx], position = id === entry.queue[entry.idx] ? entry.position : 0;
     audio.addEventListener('loadedmetadata', () => { if (current()?.id === id) { seek(Math.max(0, Number(position) || 0)); saveSession(); } }, { once: true });
@@ -304,9 +304,10 @@ export function restoreQueue(entry) {
 }
 export function playList(ids, start = 0, { shuffle } = {}) {
     if (getTrack(ids[start])?._audioMissing) { toast('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000); return; }
-    const selected = ids[start];
-    ids = ids.filter(id => getTrack(id) && !getTrack(id)._audioMissing);
-    start = Math.max(0, ids.indexOf(selected));
+    const available = id => getTrack(id) && !getTrack(id)._audioMissing;
+    start = ids.slice(0, start).filter(available).length;
+    ids = ids.filter(available);
+    start = Math.min(start, Math.max(0, ids.length - 1));
     if (ids.length) rememberQueue();
     ids = ids.filter(id => getTrack(id));
     if (!ids.length)

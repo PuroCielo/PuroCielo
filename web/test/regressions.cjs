@@ -45,12 +45,15 @@ const server = http.createServer((req, res) => {
         p.P.queue=['a','b'];p.P.idx=1;p.P.shuffle=true;p.P.repeat='all'; p.rememberQueue();
         const saved=p.queueHistory()[0];p.P.queue=['a'];p.P.idx=0;
         const restored=p.restoreQueue(saved);
-        return {hits,later:ex.laterItems(),likes:[...st.state.likes],gains:p.eqGains(),volume:st.state.volume,restored,queue:p.P.queue,idx:p.P.idx,paused:p.audio.paused,repeat:p.P.repeat};
+        const queue=p.P.queue.slice(), idx=p.P.idx;
+        p.restoreQueue({...saved,queue:['a','b','a'],idx:2});const duplicateIdx=p.P.idx;
+        p.playList(['a','b','a'],2,{shuffle:false});const playDuplicateIdx=p.P.idx;p.audio.pause();
+        return {duplicateIdx,playDuplicateIdx,hits,later:ex.laterItems(),likes:[...st.state.likes],gains:p.eqGains(),volume:st.state.volume,restored,queue,idx,paused:p.audio.paused,repeat:p.P.repeat};
       });
       assert.equal(result.hits[0].t,10); assert.equal(result.hits[0].id,'a');
       assert.equal(result.later.length,1); assert.deepEqual(result.likes,[]);
       assert.equal(result.volume,.35);assert.notDeepEqual(result.gains,[0,0,0,0,0,0]);
-      assert.equal(result.restored,true);assert.deepEqual(result.queue,['a','b']);assert.equal(result.idx,1);assert.equal(result.paused,true);assert.equal(result.repeat,'all');
+      assert.equal(result.duplicateIdx,2);assert.equal(result.playDuplicateIdx,2);assert.equal(result.restored,true);assert.deepEqual(result.queue,['a','b']);assert.equal(result.idx,1);assert.equal(result.paused,true);assert.equal(result.repeat,'all');
       await page.reload();
       assert.equal(await page.evaluate(async()=> (await import('/web/js/library-extras.js')).laterItems().length),1);
     });
