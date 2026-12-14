@@ -88,6 +88,7 @@ export default {
     async fetch(req,env) { try { return await login(req,env); } catch { return reply('Ошибка входа',502); } },
     async scheduled(_,env) {
         await env.DB.prepare('DELETE FROM login WHERE expires<=?').bind(Date.now()).run();
+        await env.DB.prepare('DELETE FROM pages WHERE expires<=?').bind(Date.now()).run();
         await env.DB.prepare('DELETE FROM sessions WHERE expires<=?').bind(Date.now()).run();
     }
 };

@@ -39,7 +39,8 @@ test('PKCE, browser binding, one-use exchange, no token disclosure', async t=>{
         }
         if(String(url).includes('/me/likes/tracks')) {
             assert.equal(options.headers.Authorization,'OAuth renewed');
-            return Response.json({collection:[{title:'Track',id:10,user:{username:'artist'}}]});
+            if (url.searchParams.get('cursor') === 'page2') return Response.json({collection:[{id:11,title:'Next'}]});
+            return Response.json({next_href:'https://api.soundcloud.com/me/likes/tracks?cursor=page2',collection:[{title:'Track',id:10,user:{username:'artist'}}]});
         }
         assert.equal(url,'https://api.soundcloud.com/me');
         assert.equal(options.headers.Authorization,'OAuth test-token');
@@ -53,6 +54,7 @@ test('PKCE, browser binding, one-use exchange, no token disclosure', async t=>{
     const stored=JSON.stringify(db.prepare('SELECT * FROM sessions').get());
     for(const secret of ['test-token','rotate-me',session]) assert.equal(stored.includes(secret),false);
     assert.equal((await (await post('/likes')).json()).items[0].title,'Track');
+    assert.equal((await (await post('/likes?offset=1')).json()).items[0].title,'Next');
     assert.equal((await post('/logout')).status,200);
     assert.equal((await post('/likes')).status,401);
 });
