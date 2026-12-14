@@ -110,6 +110,7 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 };
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const soundcloud_login_js_1 = require("./soundcloud-login.js");
 const music_accounts_js_1 = require("./music-accounts.js");
 const music_cache_js_1 = require("./music-cache.js");
 const library_extras_js_1 = require("./library-extras.js");
@@ -221,6 +222,8 @@ function render({ keepScroll = false, restore = null } = {}) {
         default: html = (0, views_js_1.homeView)();
     }
     view.innerHTML = html;
+    if (r.name === 'profile')
+        (0, soundcloud_login_js_1.prepareLogin)(view.querySelector('[data-sc-login]'));
     if (!keepScroll) {
         view.classList.remove('enter');
         void view.offsetWidth;
@@ -8454,6 +8457,83 @@ function fadeOutAndPause() {
 }
 
 };
+defs["soundcloud-login.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.loginButton = exports.loginOrigin = void 0;
+exports.prepareLogin = prepareLogin;
+const music_accounts_js_1 = require("./music-accounts.js");
+const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
+// Enable only after registering the callback and deploying the broker.
+exports.loginOrigin = '';
+const loginButton = () => exports.loginOrigin ? '<a class="btn btn-primary sm" data-sc-login target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Войти в SoundCloud</a>' : '';
+exports.loginButton = loginButton;
+const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+async function prepareLogin(anchor, origin = exports.loginOrigin) {
+    if (!anchor || !origin)
+        return;
+    const verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    anchor.href = origin + '/start?challenge=' + challenge;
+    anchor.onclick = () => {
+        const key = (0, music_accounts_js_1.accountKey)();
+        const modal = (0, ui_js_1.openModal)({ title: 'Вход в SoundCloud', html: '<p>Подтвердите вход в браузере и вернитесь в плеер. Имя, ник и фото появятся автоматически.</p>', actions: [{ label: 'Отмена' }] });
+        const until = Date.now() + 300000;
+        const active = () => modal.el.isConnected && !modal.el.inert && key === (0, music_accounts_js_1.accountKey)();
+        async function poll() {
+            if (!active()) {
+                modal.close();
+                return;
+            }
+            if (Date.now() >= until) {
+                modal.close();
+                (0, ui_js_1.toast)('Время входа истекло. Попробуйте снова.', 'info');
+                return;
+            }
+            if (document.hidden) {
+                setTimeout(poll, 1500);
+                return;
+            }
+            try {
+                const response = await fetch(origin + '/finish', { method: 'POST', body: verifier, credentials: 'omit',
+                    redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+                if (response.status === 202) {
+                    setTimeout(poll, 2500);
+                    return;
+                }
+                if (!response.ok)
+                    throw Error(response.status === 403 ? 'Вход отменён' : 'Не удалось подтвердить вход в SoundCloud');
+                const user = await response.json();
+                if (!active()) {
+                    modal.close();
+                    return;
+                }
+                if (!/^\d+$/.test(user.id) || !user.username)
+                    throw Error('Нет данных профиля');
+                const account = JSON.parse(localStorage.getItem(key) || '{}');
+                const avatar = /^https:\/\/i[0-9]+\.sndcdn\.com\/[a-zA-Z0-9_.-]+$/.test(user.avatar_url) ? user.avatar_url : null;
+                if (account.soundcloud?.id !== user.id && account.edits)
+                    delete account.edits.SoundCloud;
+                account.soundcloud = { id: user.id, slug: (0, music_accounts_js_1.handleOf)(user.permalink), name: String(user.username).slice(0, 100), avatar, verified: true, oauth: true };
+                account.display = 'SoundCloud';
+                localStorage.setItem(key, JSON.stringify(account));
+                (0, state_js_1.emit)('profile');
+                modal.close();
+                (0, ui_js_1.toast)('Аккаунт SoundCloud подключён');
+            }
+            catch (err) {
+                if (active())
+                    (0, ui_js_1.toast)(err.constructor === Error ? err.message : 'Не удалось завершить вход. Попробуйте ещё раз.', 'warn');
+                modal.close();
+            }
+        }
+        setTimeout(poll, 1500);
+        setTimeout(() => { if (anchor.isConnected)
+            prepareLogin(anchor, origin); }, 0);
+    };
+}
+
+};
 defs["state.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.playlistTracks = exports.getTrack = exports.hasAlbumCover = exports.autoCovers = exports.hasOwnCover = exports.emit = exports.on = exports.state = exports.DEFAULT_SETTINGS = void 0;
@@ -10854,6 +10934,7 @@ exports.settingsView = settingsView;
 exports.duplicatesView = duplicatesView;
 exports.fixView = fixView;
 exports.sidebarPlaylists = sidebarPlaylists;
+const soundcloud_login_js_1 = require("./soundcloud-login.js");
 const music_accounts_js_1 = require("./music-accounts.js");
 const library_extras_js_1 = require("./library-extras.js");
 const diagnostics_js_1 = require("./diagnostics.js");
@@ -11388,6 +11469,7 @@ function profileView() {
       <div class="profile-avatar">${(0, exports.avatarHTML)('xl')}</div>
       <div class="profile-id"><h1>${(0, util_js_1.esc)(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${(0, icons_js_1.icon)('edit')}</button></h1><p class="handle">@${(0, util_js_1.esc)(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${(0, icons_js_1.icon)('edit')}</button></p></div>
       ${p.source ? `<p class="hint">${(0, util_js_1.esc)(p.source)} · Изменения видны только в Puro Cielo</p>` : ''}
+      ${(0, soundcloud_login_js_1.loginButton)()}
       <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
       ${accountSection()}
       <div class="stats">
