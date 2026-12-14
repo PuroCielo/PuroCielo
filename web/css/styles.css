@@ -1048,3 +1048,9 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .service-list .row-btns { justify-content: flex-start; margin: 12px 0; }
 .service-list .sg-title { margin: 22px 0 10px; }
 .service-list [role=status]:not(:empty) { padding: 12px 0; }
+
+.profile-id, .service-list p { overflow-wrap: anywhere; }
+.profile-body .stats { margin-top: 20px; }
+@media (max-width: 899px) {
+  .profile-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+}

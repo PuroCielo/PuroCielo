@@ -1,4 +1,4 @@
-import { musicAccounts } from './music-accounts.js';
+import { musicAccounts, accountKey, displayedProfile, changeProfile } from './music-accounts.js';
 import { showMusicCache } from './music-cache.js';
 import { showLater, addLater, showQueueHistory, showAudioProfiles, warmLyricsSearch, playLyricMatch } from './library-extras.js';
 import { reviewLibrary } from './library-review.js';
@@ -154,7 +154,7 @@ function renderChrome() {
 function syncThemeBtn() { const b = $('#side-theme'); if (b)
     b.innerHTML = icon(state.theme === 'dark' ? 'sun' : 'moon'); }
 function renderSidePlaylists() { $('#side-playlists').innerHTML = sidebarPlaylists(); const key = routeKey(route()); $$('#side-playlists [data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key)); }
-function renderSideProfile() { $('#side-profile').innerHTML = `${avatarHTML()}<span class="sp-text"><b>${esc(state.profile.name)}</b><small>@${esc(state.profile.username)}</small></span>`; }
+function renderSideProfile() { $('#side-profile').innerHTML = `${avatarHTML()}<span class="sp-text"><b>${esc(displayedProfile().name)}</b><small>@${esc(displayedProfile().username)}</small></span>`; }
 // ================= синхронизация текущего трека / лайков в списках =================
 function syncRows() {
     const id = current()?.id;
@@ -800,7 +800,7 @@ function emailSignIn() {
             api.el.querySelector('#em-err').textContent = sync.error;
     }
 }
-on('sync', () => { if (route().name === 'settings')
+on('sync', () => { renderSideProfile(); if (['settings','profile','home'].includes(route().name))
     render({ keepScroll: true }); });
 // ---------- редактор умного плейлиста ----------
 function smartEditor(p) {
@@ -936,9 +936,9 @@ function cropImage(file, w, h) {
     });
 }
 const QUICK = {
-    name: { title: 'Изменить имя', label: 'Отображаемое имя', max: 40, get: () => state.profile.name, set: v => { state.profile.name = v.trim() || 'Слушатель'; save(); emit('profile'); } },
-    username: { title: 'Изменить ник', label: 'Имя пользователя', max: 30, pre: '@', get: () => state.profile.username,
-        set: v => { state.profile.username = (v.trim().replace(/^@+/, '').replace(/[^\w.]/g, '') || 'listener').toLowerCase(); save(); emit('profile'); } },
+    name: { title: 'Изменить имя', label: 'Отображаемое имя', max: 40, get: () => displayedProfile().name, set: v => { return changeProfile({name:v.trim() || 'Слушатель'}); } },
+    username: { title: 'Изменить ник', label: 'Имя пользователя', max: 30, pre: '@', get: () => displayedProfile().username,
+        set: v => { return changeProfile({username:(v.trim().replace(/^@+/, '').replace(/[^\w.-]/g, '') || 'listener').toLowerCase()}); } },
     lyricsProxy: { title: 'Свой сервер текстов', label: 'Адрес Cloudflare Worker (https://…workers.dev)', max: 200, get: () => state.settings.lyricsProxy || '',
         set: v => { v = v.trim().replace(/\/+$/, ''); if (v && !/^https:\/\//i.test(v)) {
             toast('Адрес должен начинаться с https://', 'warn');
@@ -947,13 +947,16 @@ const QUICK = {
 };
 function quickEdit(kind) {
     const q = QUICK[kind];
+    const editingKey = accountKey();
     openModal({ title: q.title, html: `<label class="field"><span>${q.label}</span>${q.pre ? `<div class="input-pre"><i>${q.pre}</i><input class="input" id="qe" maxlength="${q.max}" value="${esc(q.get())}"></div>` : `<input class="input" id="qe" maxlength="${q.max}" value="${esc(q.get())}">`}</label>`,
-        actions: [{ label: 'Отмена' }, { label: 'Сохранить', primary: true, onClick: () => q.set(document.getElementById('qe').value) }],
+        actions: [{ label: 'Отмена' }, { label: 'Сохранить', primary: true, onClick: () => editingKey === accountKey() && q.set(document.getElementById('qe').value) }],
         onMount: () => { const i = document.getElementById('qe'); i.focus(); i.select(); i.addEventListener('keydown', e => { if (e.key === 'Enter')
             document.querySelector('.modal-foot [data-act="1"]').click(); }); } });
 }
 function editProfile() {
-    const draft = { ...state.profile };
+    const original = displayedProfile();
+    const draft = { ...original };
+    const key = accountKey();
     openModal({
         title: 'Профиль', wide: true,
         html: `<div class="pe">
@@ -965,16 +968,16 @@ function editProfile() {
       <input type="file" accept="image/*" id="pe-file" hidden></div>`,
         actions: [{ label: 'Отмена' }, {
                 label: 'Сохранить', primary: true, onClick: () => {
-                    state.profile = { ...draft, name: $('#pe-name').value.trim() || 'Слушатель', username: ($('#pe-user').value.trim().replace(/^@+/, '').replace(/[^\w.]/g, '') || 'listener').toLowerCase() };
-                    save();
-                    emit('profile');
+                    if (key !== accountKey() || original.source !== displayedProfile().source) return false;
+                    const next = { ...draft, name: $('#pe-name').value.trim() || 'Слушатель', username: ($('#pe-user').value.trim().replace(/^@+/, '').replace(/[^\w.-]/g, '') || 'listener').toLowerCase() };
+                    return changeProfile(Object.fromEntries(Object.entries(next).filter(([k,v])=>original[k] !== v)));
                 },
             }],
         onMount: api => {
             const paint = () => {
                 $('#pe-banner').style.backgroundImage = draft.banner ? `url(${draft.banner})` : '';
                 $('#pe-banner').classList.toggle('default', !draft.banner);
-                $('#pe-avatar').innerHTML = draft.avatar ? `<span class="avatar xl"><img src="${draft.avatar}" alt=""></span>` : `<span class="avatar xl ph">${esc((($('#pe-name')?.value || draft.name).trim() || '?').charAt(0).toUpperCase())}</span>`;
+                $('#pe-avatar').innerHTML = draft.avatar ? `<span class="avatar xl"><img src="${esc(draft.avatar)}" alt=""></span>` : `<span class="avatar xl ph">${esc((($('#pe-name')?.value || draft.name).trim() || '?').charAt(0).toUpperCase())}</span>`;
             };
             paint();
             let kind = null;

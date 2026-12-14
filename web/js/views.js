@@ -1,3 +1,4 @@
+import { displayedProfile } from './music-accounts.js';
 import { lyricMatches } from './library-extras.js';
 import { availability } from './diagnostics.js';
 import { desktopConnected, desktopConnecting, desktopRemembered, windowsDownload } from './lyrics-connection.js';
@@ -29,9 +30,9 @@ export const mosaic = (tracks, seed, cls = '') => {
         return `<div class="cov mosaic ${cls}">${covers.slice(0, 4).map(c => `<img src="${c}" alt="" draggable="false">`).join('')}</div>`;
     return cov(covers[0] || null, seed, cls);
 };
-export const avatarHTML = (cls = '') => state.profile.avatar
-    ? `<span class="avatar ${cls}"><img src="${state.profile.avatar}" alt=""></span>`
-    : `<span class="avatar ph ${cls}">${esc((state.profile.name || '?').trim().charAt(0).toUpperCase())}</span>`;
+export const avatarHTML = (cls = '') => displayedProfile().avatar
+    ? `<span class="avatar ${cls}"><img src="${esc(displayedProfile().avatar)}" alt=""></span>`
+    : `<span class="avatar ph ${cls}">${esc((displayedProfile().name || '?').trim().charAt(0).toUpperCase())}</span>`;
 const albumHref = k => '#/album/' + enc(k);
 const artistHref = k => '#/artist/' + enc(k);
 export const artistsOf = t => t._artists || trackArtists(t);
@@ -174,7 +175,7 @@ export function mixView(id) {
 function greeting() {
     const h = new Date().getHours();
     const g = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-    return `${g}, ${state.profile.name}`;
+    return `${g}, ${displayedProfile().name}`;
 }
 // Раздел главной в выбранном виде: лента / сетка / список
 function block(mode, title, { cards, rows, href, railMax = 14, gridMax = 18, listMax = 8 }) {
@@ -507,14 +508,16 @@ const sw = (k, on_) => `<button class="switch ${on_ ? 'on' : ''}" role="switch" 
 const srow = (title, desc, ctl) => `<div class="setting"><div><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ''}</div><div class="setting-ctl">${ctl}</div></div>`;
 const sleepLabel = () => sleepState.endOfTrack ? 'до конца трека' : sleepState.until ? `ещё ${Math.max(1, Math.round((sleepState.until - Date.now()) / 60000))} мин` : 'выключен';
 export function profileView() {
-    const p = state.profile, d = derived(), s = state.settings;
-    const banner = p.banner ? `<img src="${p.banner}" alt="">` : '';
+    const p = displayedProfile(), d = derived(), s = state.settings;
+    const banner = p.banner ? `<img src="${esc(p.banner)}" alt="">` : '';
     return `<section class="profile">
     <div class="profile-banner ${p.banner ? '' : 'default'}">${banner}<button class="btn btn-glass sm" data-action="edit-profile">${icon('edit')}Изменить</button></div>
     <div class="profile-body">
       <div class="profile-avatar">${avatarHTML('xl')}</div>
       <div class="profile-id"><h1>${esc(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${icon('edit')}</button></h1><p class="handle">@${esc(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${icon('edit')}</button></p></div>
+      ${p.source ? `<p class="hint">${esc(p.source)} · Изменения видны только в Puro Cielo</p>` : ''}
       <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
+      ${accountSection()}
       <div class="stats">
         <div><b>${d.all.length}</b><span>песен</span></div><div><b>${d.albums.length + d.singles.length}</b><span>релизов</span></div>
         <div><b>${d.artistList.length}</b><span>артистов</span></div><div><b>${state.likes.size}</b><span>нравится</span></div><div><b>${state.playlists.length}</b><span>плейлистов</span></div>
