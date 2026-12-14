@@ -1,3 +1,4 @@
+import { createSession, sessionRequest } from './session.mjs';
 // The app keeps the PKCE verifier. The external browser gets only its SHA-256 digest.
 const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -25,17 +26,40 @@ async function login(req, env) {
         return new Response(null,{status:302,headers:{...headers,Location:'https://secure.soundcloud.com/authorize?'+params,
             'Set-Cookie':'__Host-puro-'+state+'='+browser+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300'}});
     }
-    if (url.pathname === '/callback' && req.method === 'GET') {
+    if (url.pathname === '/callback' && ['GET','POST'].includes(req.method)) {
         const state = url.searchParams.get('state');
         if (!valid(state)) return invalid();
         const cookie = (req.headers.get('Cookie') || '').split(/;\s*/).find(c=>c.startsWith('__Host-puro-'+state+'='));
         const browser = cookie?.split('=')[1];
         const code = url.searchParams.has('error') ? '' : url.searchParams.get('code');
         if (!valid(browser) || code === null || code.length > 2048) return invalid();
+        if (code && req.method === 'GET') {
+            const pending = await db.prepare('SELECT challenge FROM login WHERE state=? AND browser=? AND expires>? AND code IS NULL')
+                .bind(state,browser,now).first();
+            if (!pending) return invalid();
+            return new Response(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Puro Cielo</title><h2>Подключить SoundCloud к Puro Cielo?</h2>
+                <p>Проверьте, что в плеере на вашем устройстве показан тот же код.</p><h1>${pending.challenge.slice(0,8)}</h1>
+                <p>Подтвердите только свой запрос. Устройство получит доступ к профилю, лайкам и плейлистам на 30 дней.</p>
+                <form method="post"><button name="choice" value="allow">Подключить устройство</button>
+                <button name="choice" value="cancel">Отмена</button></form></html>`,{headers:{...headers,
+                'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'origin','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; form-action 'self'"}});
+        }
+        let approved = false;
+        if (req.method === 'POST') {
+            if (req.headers.get('Origin') !== env.ORIGIN) return invalid();
+            approved = (await req.formData()).get('choice') === 'allow';
+        }
         const row = await db.prepare('UPDATE login SET code=? WHERE state=? AND browser=? AND expires>? AND code IS NULL RETURNING state')
-            .bind(code,state,browser,now).first();
+            .bind(approved ? code : '',state,browser,now).first();
         if (!row) return invalid();
-        return reply(code ? 'Вернитесь в Puro Cielo для завершения входа. Эту вкладку можно закрыть.' : 'Вход отменён.');
+        return reply(approved && code ? 'Вернитесь в Puro Cielo для завершения входа. Эту вкладку можно закрыть.' : 'Вход отменён.');
+    }
+    if (req.method === 'POST' && ['/profile','/likes','/playlists','/logout'].includes(url.pathname)) {
+        if (Number(req.headers.get('Content-Length')) > 64) return invalid();
+        const id = await req.text();
+        if (!valid(id)) return invalid();
+        return sessionRequest(env,id,url,headers);
     }
     if (url.pathname !== '/finish' || req.method !== 'POST' || Number(req.headers.get('Content-Length')) > 64) return invalid();
     const verifier = await req.text();
@@ -49,15 +73,21 @@ async function login(req, env) {
         body:new URLSearchParams({client_id:env.CLIENT_ID,client_secret:env.CLIENT_SECRET,redirect_uri,
             grant_type:'authorization_code',code:result.code,code_verifier:verifier})});
     if (!token.ok) return invalid();
-    const {access_token} = await token.json();
+    const tokens = await token.json();
+    const {access_token} = tokens;
     if (!access_token) return invalid();
     const me = await fetch('https://api.soundcloud.com/me',{redirect:'error',headers:{Authorization:'OAuth '+access_token}});
     if (!me.ok) return invalid();
-    const {id,username,permalink,avatar_url} = await me.json();
+    const {id,username,permalink,avatar_url,followers_count,followings_count,track_count,playlist_count} = await me.json();
     if (!/^\d+$/.test(String(id)) || !permalink || !username) return invalid();
-    return Response.json({id:String(id),username,permalink,avatar_url},{headers});
+    const session = random();
+    await createSession(db,session,tokens);
+    return Response.json({id:String(id),username,permalink,avatar_url,followers_count,followings_count,track_count,playlist_count,session},{headers});
 }
 export default {
     async fetch(req,env) { try { return await login(req,env); } catch { return reply('Ошибка входа',502); } },
-    async scheduled(_,env) { await env.DB.prepare('DELETE FROM login WHERE expires<=?').bind(Date.now()).run(); }
+    async scheduled(_,env) {
+        await env.DB.prepare('DELETE FROM login WHERE expires<=?').bind(Date.now()).run();
+        await env.DB.prepare('DELETE FROM sessions WHERE expires<=?').bind(Date.now()).run();
+    }
 };

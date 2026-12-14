@@ -6,3 +6,10 @@ CREATE TABLE IF NOT EXISTS login (
   code TEXT
 );
 CREATE INDEX IF NOT EXISTS expiry ON login(expires);
+CREATE TABLE IF NOT EXISTS sessions (
+  digest TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  busy INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
