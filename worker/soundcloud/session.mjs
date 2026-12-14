@@ -25,7 +25,10 @@ const routes = { '/profile':'/me', '/likes':'/me/likes/tracks', '/playlists':'/m
 export async function sessionRequest(env,id,url,headers) {
     const digest = await hash(id), db = env.DB;
     const respond = (data,status=200)=>Response.json(data,{headers,status});
-    const remove = ()=>db.prepare('DELETE FROM sessions WHERE digest=?').bind(digest).run();
+    const remove = async ()=>{
+        await db.prepare('DELETE FROM sessions WHERE digest=?').bind(digest).run();
+        await db.prepare('DELETE FROM pages WHERE digest=?').bind(digest).run();
+    };
     if (url.pathname === '/logout') { await remove(); return respond({ok:true}); }
     const route = routes[url.pathname];
     if (!route) return respond(null,404);
@@ -34,11 +37,17 @@ export async function sessionRequest(env,id,url,headers) {
     if (!row) return respond(null,401);
     let tokens = await decrypt(id,row.payload);
     const endpoint = new URL('https://api.soundcloud.com'+route);
+    const position = Number(url.searchParams.get('offset') || 0);
     if (route !== '/me') {
         endpoint.searchParams.set('limit','50');
         endpoint.searchParams.set('linked_partitioning','true');
-        const offset = url.searchParams.get('offset');
-        if (/^\d{1,6}$/.test(offset)) endpoint.searchParams.set('offset',offset);
+        if (route === '/me/playlists') endpoint.searchParams.set('show_tracks','false');
+        if (position) {
+            const page = await db.prepare('SELECT query FROM pages WHERE digest=? AND resource=? AND position=? AND expires>?')
+                .bind(digest,route,position,now).first();
+            if (!page) return respond(null,410);
+            endpoint.search = page.query;
+        }
     }
     const query = ()=>fetch(endpoint,{headers:{Authorization:'OAuth '+tokens.access},redirect:'error',signal:AbortSignal.timeout(10000)});
     let response = tokens.until > now+60000 ? await query() : null;
@@ -68,5 +77,22 @@ export async function sessionRequest(env,id,url,headers) {
     }
     const items = (data.collection || data).map(item=>item.track || item).map(({id,title,permalink_url,user})=>
         ({id:String(id),title,url:permalink_url,artist:user?.username}));
-    return respond({items,more:!!data.next_href && items.length>0});
+    let more = false;
+    if (data.next_href && items.length) {
+        const next = new URL(data.next_href,endpoint);
+        // Keep only pagination parameters. Never follow a host or route provided in a response.
+        if (next.origin === endpoint.origin && next.pathname === endpoint.pathname) {
+            const params = new URLSearchParams(endpoint.search);
+            for (const k of ['offset','cursor']) {
+                params.delete(k);
+                if (next.searchParams.has(k)) params.set(k,next.searchParams.get(k));
+            }
+            if ((params.has('cursor') || params.has('offset')) && params.toString() !== endpoint.searchParams.toString()) {
+                await db.prepare('INSERT OR REPLACE INTO pages(digest,resource,position,query,expires) VALUES(?,?,?,?,?)')
+                    .bind(digest,route,position+items.length,params.toString(),now+900000).run();
+                more = true;
+            }
+        }
+    }
+    return respond({items,more});
 }
