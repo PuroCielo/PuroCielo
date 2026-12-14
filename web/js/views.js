@@ -1,3 +1,4 @@
+import { loginButton } from './soundcloud-login.js';
 import { displayedProfile } from './music-accounts.js';
 import { lyricMatches } from './library-extras.js';
 import { availability } from './diagnostics.js';
@@ -516,6 +517,7 @@ export function profileView() {
       <div class="profile-avatar">${avatarHTML('xl')}</div>
       <div class="profile-id"><h1>${esc(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${icon('edit')}</button></h1><p class="handle">@${esc(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${icon('edit')}</button></p></div>
       ${p.source ? `<p class="hint">${esc(p.source)} · Изменения видны только в Puro Cielo</p>` : ''}
+      ${loginButton()}
       <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
       ${accountSection()}
       <div class="stats">

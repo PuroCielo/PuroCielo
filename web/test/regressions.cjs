@@ -31,6 +31,28 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('SoundCloud OAuth links only the initiating profile and respects cancellation', async ctx=>{
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      await p.evaluate(async()=>{
+        const {prepareLogin}=await import('/web/js/soundcloud-login.js');
+        window.start=async()=>{
+          const a=document.createElement('a');a.textContent='Войти в SoundCloud';document.body.append(a);
+          await prepareLogin(a,'https://broker.example');
+          a.addEventListener('click',e=>e.preventDefault());a.click();
+        };
+        window.fetch=async()=>Response.json({id:'42',permalink:'alice',username:'Alice'});
+        await start();
+      });
+      const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('puro-music-services:guest')));
+      await p.locator('[data-close]').click();
+      await p.waitForTimeout(1700);assert.equal(await read(),null);
+      await p.evaluate(async()=>{await start();(await import('/web/js/sync.js')).sync.user={uid:'other'};});
+      await p.waitForTimeout(1700);assert.equal(await read(),null);
+      await p.evaluate(async()=>{(await import('/web/js/sync.js')).sync.user=null;await start();});
+      await p.waitForFunction(()=>localStorage.getItem('puro-music-services:guest'));
+      assert.equal((await read()).soundcloud.name,'Alice');
+      assert.equal((await read()).display,'SoundCloud');
+    });
     await check('service profile remains editable and restores the independent local identity', async ctx => {
       await ctx.route('https://www.gstatic.com/**',r=>r.abort());
       let proof='';

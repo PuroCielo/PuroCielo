@@ -1,3 +1,4 @@
+import { prepareLogin } from './soundcloud-login.js';
 import { musicAccounts, accountKey, displayedProfile, changeProfile } from './music-accounts.js';
 import { showMusicCache } from './music-cache.js';
 import { showLater, addLater, showQueueHistory, showAudioProfiles, warmLyricsSearch, playLyricMatch } from './library-extras.js';
@@ -109,6 +110,7 @@ function render({ keepScroll = false, restore = null } = {}) {
         default: html = homeView();
     }
     view.innerHTML = html;
+    if (r.name === 'profile') prepareLogin(view.querySelector('[data-sc-login]'));
     if (!keepScroll) {
         view.classList.remove('enter');
         void view.offsetWidth;

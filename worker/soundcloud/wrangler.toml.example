@@ -1,0 +1,11 @@
+name = "puro-soundcloud-login"
+main = "index.mjs"
+compatibility_date = "2026-01-01"
+[vars]
+ORIGIN = "https://your-worker.example.org"
+[[d1_databases]]
+binding = "DB"
+database_name = "puro-soundcloud-login"
+database_id = "REPLACE_WITH_DATABASE_ID"
+[triggers]
+crons = ["*/5 * * * *"]
