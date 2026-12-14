@@ -1,4 +1,4 @@
-import { accountKey, handleOf, selectSoundCloud } from './music-accounts.js';
+import { importAccount, accountKey, handleOf, selectSoundCloud } from './music-accounts.js';
 import { emit } from './state.js';
 import { openModal, toast } from './ui.js';
 
@@ -62,6 +62,7 @@ export async function prepareLogin(anchor, origin = loginOrigin) {
                 emit('profile');
                 modal.close();
                 toast('Аккаунт SoundCloud подключён');
+                importAccount(key,next.soundcloud);
             } catch (err) {
                 if (active()) toast(err.constructor === Error ? err.message : 'Не удалось завершить вход. Попробуйте ещё раз.','warn');
                 modal.close();

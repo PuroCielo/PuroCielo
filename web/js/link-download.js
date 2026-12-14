@@ -58,6 +58,7 @@ async function serviceRequest(url, options, onWait = () => {}, onRetry = () => {
             ? `SoundCloud ограничил запросы. Повторите загрузку через ${Math.max(1, Math.ceil(seconds / 60))} мин.`
             : typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Сервис SoundCloud временно недоступен. Попробуйте позже.');
         error.status = response.status;
+        error.retryAfter = seconds;
         if ([401, 403].includes(response.status) && !data?.error) {
             error.code = 'DOWNLOAD_BLOCKED';
             error.message = `Сервис загрузки заблокировал соединение (HTTP ${response.status}). Попробуйте открыть плеер в обычном браузере или проверить доступ к сервису в другой сети.`;
@@ -196,11 +197,11 @@ export async function downloadArtwork(raw, { signal } = {}) {
 export async function resolveAudioLink(raw, options = {}) {
     return withConnectionRetry(() => resolveOnce(raw, options), options);
 }
-async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
+async function resolveOnce(raw, { signal, onWait, onRetry, bulk = false } = {}) {
     const url = audioLink(raw);
     const collection = url.pathname.includes('/sets/') || ['on.soundcloud.com', 'snd.sc', 'soundcloud.app.goo.gl'].includes(url.hostname);
     if (!isSoundCloudLink(url) || !collection) return { kind: 'track', url: url.href };
-    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait, onRetry);
+    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href, ...(bulk ? {bulk:true} : {}) }) }, onWait, onRetry);
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Не удалось получить альбом SoundCloud.');
     const publicTrack = raw => {
@@ -209,7 +210,7 @@ async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
         return u.href;
     };
     if (data.kind === 'track') return { kind: 'track', url: publicTrack(data.url) };
-    if (data.kind !== 'album' || !Array.isArray(data.tracks) || !data.tracks.length || data.tracks.length > 100) throw new Error('Поддерживаются альбомы до 100 треков.');
+    if (data.kind !== 'album' || !Array.isArray(data.tracks) || !data.tracks.length || data.tracks.length > (bulk ? 500 : 100)) throw new Error('Поддерживаются альбомы до 100 треков.');
     return { kind: 'album', title: String(data.title || 'SoundCloud').slice(0,200), artist: String(data.artist || 'SoundCloud').slice(0,200), artwork: artworkEndpoint(data.artwork),
         tracks: data.tracks.map((t, i) => ({ url: t.url ? publicTrack(t.url) : null, position: i + 1 })) };
 }
@@ -225,4 +226,14 @@ export async function probeDownloadService({ timeout = 12000 } = {}) {
         return {ok:true,code:'reachable',message:'Сервис доступен и отвечает. Это не гарантирует скачивание конкретного трека: запись может быть удалена, закрыта или недоступна в регионе сервиса. Повторите загрузку; если ошибка остаётся, попробуйте другой трек.'};
     } catch(e) { return {ok:false,code:controller.signal.aborted?'timeout':'network',message:controller.signal.aborted?'Сервис не ответил за 12 секунд. Попробуйте другую сеть или повторите позже.':'Браузер не смог связаться с сервисом. Возможны проблемы сети, DNS, сертификата или блокировка запроса. Точную причину браузер не сообщает. Попробуйте другую сеть.'}; }
     finally {clearTimeout(timer);}
+}
+
+export async function collectionPage(profile, section, offset, signal) {
+    const response = await serviceRequest(new URL('/library', SOUNDCLOUD_SERVICE), {
+        method:'POST', signal, credentials:'omit', referrerPolicy:'no-referrer', redirect:'error',
+        body: JSON.stringify({slug:profile.slug, id:profile.id, section, offset})
+    });
+    const data = await response.json();
+    if (!Array.isArray(data.items)) throw Error('Нет списка записей SoundCloud.');
+    return data;
 }

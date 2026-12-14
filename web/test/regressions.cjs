@@ -76,6 +76,28 @@ const server = http.createServer((req, res) => {
     });
     await check('service profile remains editable and restores the independent local identity', async ctx => {
       await ctx.route('https://www.gstatic.com/**',r=>r.abort());
+      const wav = Buffer.alloc(44 + 16000); wav.write('RIFF'); wav.writeUInt32LE(wav.length - 8,4); wav.write('WAVEfmt ',8); wav.writeUInt32LE(16,16);
+      wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22); wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(16000,40);
+      const headers = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Disposition, X-Puro-Artwork' };
+      let downloads=0, holdPage=false;
+      const prefix='https://soundcloud.com/artist/';
+      await ctx.route('https://purocielo-audio-service.pipeddahlia1.chatgpt.site/**', async r=>{
+        const route=new URL(r.request().url()).pathname;
+        if(route.startsWith('/lyrics/'))return r.fulfill({headers,json:[]});
+        const data=r.request().postDataJSON();
+        if(route==='/library'){
+          if(holdPage) await new Promise(resolve=>setTimeout(resolve,300));
+          const items={likes:data.offset?['b']:['a','sets/album'],playlists:['sets/list'],albums:['sets/album'],tracks:['c']}[data.section];
+          return r.fulfill({headers,json:{items:items.map(x=>({url:prefix+x,album:x==='sets/album'})),next:data.section==='likes'&&!data.offset?'2':null}});
+        }
+        if(route==='/resolve'){
+          const album=data.url.endsWith('album');
+          return r.fulfill({headers,json:{kind:'album',title:album?'Album':'Mix',artist:'Artist',tracks:(album?['a','b']:['b','c']).map(x=>({url:prefix+x}))}});
+        }
+        downloads++;
+        const name=data.url.split('/').pop();
+        return r.fulfill({body:wav,contentType:'audio/wav',headers:{...headers,'content-disposition':'attachment; filename="Artist - '+name+'.wav"'}});
+      });
       let proof='';
       await ctx.route('https://soundcloud.com/oembed**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
         author_url:'https://soundcloud.com/test-user',author_name:'Artist',description:proof,
@@ -90,14 +112,25 @@ const server = http.createServer((req, res) => {
       const original=await name();
       await open();await p.locator('[data-slug]').fill('test-user');await click('connect');await click('proof');
       assert.equal(await name(),original);
-      proof=await p.locator('[data-proof] input').inputValue();await click('check');await p.locator('[data-service=local]').waitFor();await close();
+      proof=await p.locator('[data-proof] input[readonly]').inputValue();await click('check');await p.locator('[data-service=local]').waitFor();await close();
+      await p.waitForFunction(()=>__puro.state.playlists.length===2);
+      assert.equal(downloads,3);
+      assert.deepEqual(await p.evaluate(()=>{const s=__puro.state;return [s.likes.size,s.tracks.size,s.playlists.map(l=>[l.name,l.ids.map(id=>s.tracks.get(id).album)])]}),[2,3,[['Album',['Album','Album']],['Mix',['Album','']]]]);
       assert.equal(await name(),'Artist');
       assert.equal(await p.locator('.profile-avatar img').getAttribute('src'),'https://i1.sndcdn.com/avatars-123.jpg');
       await p.locator('[data-action=edit-profile]').click();await p.locator('#pe-name').fill('My mix');await p.locator('.modal-foot [data-act="1"]').click();
       await p.reload();await p.locator('.profile-id h1').waitFor();assert.equal(await name(),'My mix');
       assert.equal(await p.evaluate(()=>__puro.state.profile.name),original);
       if(process.env.PURO_PROFILE_QA){await p.waitForTimeout(3000);await p.screenshot({path:'/tmp/profile1191.png'});}
-      await open();await click('local');assert.equal(await name(),original);await click('use-sc');await p.locator('[data-service=local]').waitFor();
+      await open();await click('transfer');
+      await p.waitForFunction(()=>document.querySelector('[data-transfer] p').textContent.includes('уже было 3'));
+      assert.equal(downloads,3);
+      assert.deepEqual(await p.evaluate(()=>[__puro.state.likes.size,__puro.state.playlists.length]),[2,2]);
+      holdPage=true;
+      await click('transfer');await click('transfer');
+      await p.waitForFunction(()=>document.querySelector('[data-transfer] p').textContent.includes('Остановлено'));
+      assert.equal(downloads,3);
+      await click('local');assert.equal(await name(),original);await click('use-sc');await p.locator('[data-service=local]').waitFor();
       assert.equal(await name(),'My mix');await click('unlink');assert.equal(await name(),original);
     });
     await check('music services validate profiles, isolate credentials and unlink', async ctx => {

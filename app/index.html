@@ -3439,7 +3439,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.20.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.21.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -4181,6 +4181,7 @@ function icon(name, cls = '') {
 };
 defs["importer.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.trackId = void 0;
 exports.buildTrack = buildTrack;
 exports.rescanMetadata = rescanMetadata;
 exports.restoreLibrary = restoreLibrary;
@@ -4198,6 +4199,7 @@ const native_js_1 = require("./native.js");
 const util_js_1 = require("./util.js");
 const ui_js_1 = require("./ui.js");
 const trackId = f => `${f.name}|${f.size}`;
+exports.trackId = trackId;
 function getDuration(url) {
     return new Promise(res => {
         const a = new Audio();
@@ -4371,7 +4373,7 @@ function findTrackByName(base, title) {
 }
 // Для загрузки по ссылке сообщаем об успехе только после записи файла на устройство.
 async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null } = {}) {
-    const id = trackId(file);
+    const id = (0, exports.trackId)(file);
     if (state_js_1.state.tracks.get(id)?._audioMissing && await (0, audio_storage_js_1.restoreEvictedAudio)(id, file))
         return { added: true };
     if (state_js_1.state.tracks.has(id)) {
@@ -4466,7 +4468,7 @@ async function importFiles(fileList) {
     };
     const put = ({ rec, t }) => { state_js_1.state.tracks.set(rec.id, t); added++; (0, db_js_1.putFile)(rec); };
     await pool(audio, 4, async (f) => {
-        const id = trackId(f);
+        const id = (0, exports.trackId)(f);
         if (state_js_1.state.tracks.get(id)?._audioMissing) {
             try {
                 if (await (0, audio_storage_js_1.restoreEvictedAudio)(id, f)) {
@@ -4516,7 +4518,7 @@ async function importFiles(fileList) {
                 continue;
             }
             try {
-                const b = c.built || await build(c.f, `${trackId(c.f)}|copy${stamp}${i}`);
+                const b = c.built || await build(c.f, `${(0, exports.trackId)(c.f)}|copy${stamp}${i}`);
                 if (!b.t.duration) {
                     bad++;
                     continue;
@@ -5007,6 +5009,7 @@ exports.downloadAudio = downloadAudio;
 exports.downloadArtwork = downloadArtwork;
 exports.resolveAudioLink = resolveAudioLink;
 exports.probeDownloadService = probeDownloadService;
+exports.collectionPage = collectionPage;
 const tags_js_1 = require("./tags.js");
 const util_js_1 = require("./util.js");
 const SOUNDCLOUD_SERVICE = 'https://purocielo-audio-service.pipeddahlia1.chatgpt.site/download';
@@ -5084,6 +5087,7 @@ async function serviceRequest(url, options, onWait = () => { }, onRetry = () => 
             ? `SoundCloud ограничил запросы. Повторите загрузку через ${Math.max(1, Math.ceil(seconds / 60))} мин.`
             : typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Сервис SoundCloud временно недоступен. Попробуйте позже.');
         error.status = response.status;
+        error.retryAfter = seconds;
         if ([401, 403].includes(response.status) && !data?.error) {
             error.code = 'DOWNLOAD_BLOCKED';
             error.message = `Сервис загрузки заблокировал соединение (HTTP ${response.status}). Попробуйте открыть плеер в обычном браузере или проверить доступ к сервису в другой сети.`;
@@ -5281,12 +5285,12 @@ async function downloadArtwork(raw, { signal } = {}) {
 async function resolveAudioLink(raw, options = {}) {
     return withConnectionRetry(() => resolveOnce(raw, options), options);
 }
-async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
+async function resolveOnce(raw, { signal, onWait, onRetry, bulk = false } = {}) {
     const url = audioLink(raw);
     const collection = url.pathname.includes('/sets/') || ['on.soundcloud.com', 'snd.sc', 'soundcloud.app.goo.gl'].includes(url.hostname);
     if (!(0, exports.isSoundCloudLink)(url) || !collection)
         return { kind: 'track', url: url.href };
-    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href }) }, onWait, onRetry);
+    const response = await serviceRequest(new URL('/resolve', SOUNDCLOUD_SERVICE), { method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ url: url.href, ...(bulk ? { bulk: true } : {}) }) }, onWait, onRetry);
     const data = await response.json();
     if (!response.ok)
         throw new Error(typeof data?.error === 'string' && data.error.length < 400 ? data.error : 'Не удалось получить альбом SoundCloud.');
@@ -5298,7 +5302,7 @@ async function resolveOnce(raw, { signal, onWait, onRetry } = {}) {
     };
     if (data.kind === 'track')
         return { kind: 'track', url: publicTrack(data.url) };
-    if (data.kind !== 'album' || !Array.isArray(data.tracks) || !data.tracks.length || data.tracks.length > 100)
+    if (data.kind !== 'album' || !Array.isArray(data.tracks) || !data.tracks.length || data.tracks.length > (bulk ? 500 : 100))
         throw new Error('Поддерживаются альбомы до 100 треков.');
     return { kind: 'album', title: String(data.title || 'SoundCloud').slice(0, 200), artist: String(data.artist || 'SoundCloud').slice(0, 200), artwork: artworkEndpoint(data.artwork),
         tracks: data.tracks.map((t, i) => ({ url: t.url ? publicTrack(t.url) : null, position: i + 1 })) };
@@ -5322,6 +5326,16 @@ async function probeDownloadService({ timeout = 12000 } = {}) {
     finally {
         clearTimeout(timer);
     }
+}
+async function collectionPage(profile, section, offset, signal) {
+    const response = await serviceRequest(new URL('/library', SOUNDCLOUD_SERVICE), {
+        method: 'POST', signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+        body: JSON.stringify({ slug: profile.slug, id: profile.id, section, offset })
+    });
+    const data = await response.json();
+    if (!Array.isArray(data.items))
+        throw Error('Нет списка записей SoundCloud.');
+    return data;
 }
 
 };
@@ -6608,7 +6622,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.20.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.21.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7510,7 +7524,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.20.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.21.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -7786,7 +7800,9 @@ exports.handleOf = handleOf;
 exports.soundcloudProfile = soundcloudProfile;
 exports.listenBrainzUser = listenBrainzUser;
 exports.selectSoundCloud = selectSoundCloud;
+exports.importAccount = importAccount;
 exports.musicAccounts = musicAccounts;
+const sc_library_js_1 = require("./sc-library.js");
 const sc_session_js_1 = require("./sc-session.js");
 const sync_js_1 = require("./sync.js");
 const ui_js_1 = require("./ui.js");
@@ -7895,6 +7911,11 @@ function selectSoundCloud(accounts, next) {
     return { ...accounts, edits, soundcloud: next, savedSC: saved.filter(x => x.profile.id !== next.id),
         display: next.verified ? 'SoundCloud' : accounts.display === 'SoundCloud' ? null : accounts.display || null };
 }
+function importAccount(key, profile) {
+    const current = () => key === (0, exports.accountKey)() && readAccounts().soundcloud?.id === profile.id;
+    if (current())
+        return (0, sc_library_js_1.transferLibrary)(key + ':' + profile.id, profile, current);
+}
 function musicAccounts() {
     const key = (0, exports.accountKey)();
     let accounts = readAccounts();
@@ -7909,6 +7930,8 @@ function musicAccounts() {
             return;
         const next = { ...accounts, ...patch };
         localStorage.setItem(key, JSON.stringify(next));
+        if (accounts.soundcloud && accounts.soundcloud.id !== next.soundcloud?.id)
+            (0, sc_library_js_1.stopTransfer)();
         accounts = next;
         (0, state_js_1.emit)('profile');
         render();
@@ -7931,8 +7954,9 @@ function musicAccounts() {
         ${connected ? `<div class="row-btns">${action('sc-profile', 'Обновить профиль')}${action('sc-likes', 'Мои лайки')}${action('sc-playlists', 'Мои плейлисты')}</div><div data-collection></div>` : ''}
         ${profile ? `<p><b>${(0, util_js_1.esc)(profile.name)}</b> · @${(0, util_js_1.esc)(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
         <div class="row-btns">${action('play', 'Слушать треки')}${connected ? '' : link(url + '/likes', 'Лайки') + link(url + '/sets', 'Плейлисты')}${link(url, 'Профиль')}${profile.verified ? action('use-sc', accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof', 'Подтвердить и показать в профиле')}${action('unlink', connected ? 'Выйти из SoundCloud' : 'Отвязать')}</div>
+        <div data-transfer="${(0, util_js_1.esc)(key + ':' + profile.id)}">${action('transfer', 'Перенести медиатеку')}<p role="log"></p></div>
         <details><summary>Добавить другой профиль</summary>${add}</details>` : add}
-        ${connected ? '' : '<p>Для публичного профиля доступны открытые треки. Личная библиотека открывается на сайте SoundCloud.</p>'}
+        <p>Открытые лайки, альбомы, плейлисты и свои треки скачаются на устройство. Закрытые и недоступные записи не переносятся. Повторный запуск добавит недостающее.</p>
         <div class="row-btns">${link(sc + 'you/library', 'Моя библиотека SoundCloud')}</div>
         <div data-proof></div><div data-widget></div>
         <h3 class="sg-title">ListenBrainz</h3>
@@ -7941,6 +7965,8 @@ function musicAccounts() {
         <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
         <div class="row-btns">${link('https://listenbrainz.org/settings/', 'Где взять токен')}${action('validate', 'Подключить')}</div>`}
         <p role="status"></p><div data-results></div>`;
+        if (profile)
+            (0, sc_library_js_1.paintTransfer)(key + ':' + profile.id);
     }
     let busy = false, code;
     body.addEventListener('click', async (event) => {
@@ -7993,15 +8019,21 @@ function musicAccounts() {
                 case 'connect':
                     persist(selectSoundCloud(accounts, await soundcloudProfile(body.querySelector('[data-slug]').value)));
                     break;
+                case 'transfer':
+                    importAccount(key, profile);
+                    break;
                 case 'proof':
                     code = 'Puro-' + crypto.randomUUID().slice(0, 13);
-                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><div class="row-btns">${link(sc + profile.slug, 'Открыть профиль')}${action('check', 'Проверить код')}</div>`;
+                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><label><input type="checkbox" data-auto-transfer checked> Скачать открытую медиатеку после подтверждения. Может потребоваться несколько ГБ.</label><div class="row-btns">${link(sc + profile.slug, 'Открыть профиль')}${action('check', 'Проверить код')}</div>`;
                     break;
                 case 'check': {
                     const found = await soundcloudProfile(profile.slug, code);
                     if (found.id !== profile.id)
                         throw Error('Профиль изменился. Добавьте его заново.');
+                    const auto = body.querySelector('[data-auto-transfer]')?.checked;
                     persist({ soundcloud: found, display: 'SoundCloud' });
+                    if (auto && !api.el.inert && api.el.isConnected)
+                        importAccount(key, found);
                     (0, ui_js_1.toast)('Профиль подтверждён. Код можно удалить.');
                     break;
                 }
@@ -11535,6 +11567,222 @@ exports.default = exports.qrcode;
 exports.stringToBytes = exports.qrcode.stringToBytes;
 
 };
+defs["sc-library.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.paintTransfer = paintTransfer;
+exports.stopTransfer = stopTransfer;
+exports.transferLibrary = transferLibrary;
+const link_download_js_1 = require("./link-download.js");
+const importer_js_1 = require("./importer.js");
+const db_js_1 = require("./db.js");
+const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
+let active;
+const reports = new Map();
+const trackURL = /^https:\/\/soundcloud\.com\/[a-z0-9_-]+\/[a-z0-9_-]+$/i;
+const setURL = /^https:\/\/soundcloud\.com\/[a-z0-9_-]+\/sets\/[a-z0-9_-]+$/i;
+const delay = (seconds, signal) => new Promise((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(new DOMException('Stopped', 'AbortError')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, seconds * 1000);
+    signal.addEventListener('abort', abort, { once: true });
+});
+function paintTransfer(owner) {
+    for (const box of document.querySelectorAll('[data-transfer]')) {
+        if (box.dataset.transfer !== owner)
+            continue;
+        const running = active?.owner === owner;
+        box.querySelector('button').textContent = running ? 'Остановить перенос' : 'Перенести медиатеку';
+        box.querySelector('p').textContent = reports.get(owner) || '';
+    }
+}
+function stopTransfer() { active?.controller.abort(); }
+async function transferLibrary(owner, profile, current) {
+    if (active?.owner === owner) {
+        stopTransfer();
+        return;
+    }
+    stopTransfer();
+    const controller = new AbortController(), { signal } = controller;
+    active = { owner, controller };
+    const report = text => { reports.set(owner, text); paintTransfer(owner); };
+    const check = () => {
+        if (signal.aborted || !current())
+            throw new DOMException('Stopped', 'AbortError');
+    };
+    const sets = new Map(), songs = new Map(), likes = new Set();
+    let missed = 0, added = 0, existing = 0, lists = 0, reason = '';
+    // Respect provider cooldowns even for collections larger than one rate-limit window.
+    async function request(task) {
+        for (let attempt = 0;; attempt++) {
+            check();
+            const child = new AbortController();
+            const abort = () => child.abort();
+            signal.addEventListener('abort', abort, { once: true });
+            const timer = setTimeout(abort, 180000);
+            const options = { signal: child.signal,
+                onWait: n => report('Пауза SoundCloud · ' + n + ' с') };
+            try {
+                return await task(options);
+            }
+            catch (e) {
+                check();
+                if (child.signal.aborted)
+                    throw Object.assign(Error('SoundCloud долго не отвечает. Повторите перенос.'), { code: 'TIMEOUT' });
+                if (e.status !== 429 || attempt || !(e.retryAfter <= 600))
+                    throw e;
+                report('Пауза SoundCloud · ' + Math.ceil(e.retryAfter / 60) + ' мин. Перенос продолжится автоматически.');
+                await delay(e.retryAfter, signal);
+            }
+            finally {
+                clearTimeout(timer);
+                signal.removeEventListener('abort', abort);
+            }
+        }
+    }
+    function skip(e) {
+        check();
+        if (e.status === 429 || e.status >= 500 || e.status === 403 || e.status === 401 ||
+            e.code || e instanceof TypeError || e.name === 'AbortError')
+            throw e;
+        missed++;
+    }
+    try {
+        report('Собираю открытые записи SoundCloud…');
+        for (const section of ['likes', 'albums', 'playlists', 'tracks']) {
+            let offset = '';
+            const seen = new Set();
+            do {
+                if (seen.has(offset))
+                    throw Error('SoundCloud повторил страницу. Попробуйте позже.');
+                seen.add(offset);
+                const page = await request(o => (0, link_download_js_1.collectionPage)(profile, section, offset, o.signal));
+                missed += Number(page.skipped) || 0;
+                for (const item of page.items) {
+                    const url = String(item.url).replace(/\/$/, '');
+                    if (setURL.test(url))
+                        sets.set(url, !!item.album || sets.get(url) || false);
+                    else if (trackURL.test(url)) {
+                        songs.set(url, null);
+                        if (section === 'likes')
+                            likes.add(url);
+                    }
+                    else
+                        missed++;
+                }
+                offset = page.next;
+            } while (offset);
+        }
+        const groups = [];
+        let groupNumber = 0;
+        for (const [url, album] of sets) {
+            report('Читаю альбомы и плейлисты · ' + (++groupNumber) + ' / ' + sets.size);
+            let source;
+            try {
+                source = await request(o => (0, link_download_js_1.resolveAudioLink)(url, { ...o, bulk: true }));
+            }
+            catch (e) {
+                skip(e);
+                continue;
+            }
+            if (!source.tracks) {
+                missed++;
+                continue;
+            }
+            const group = { url, name: source.title, urls: [], cover: source.artwork };
+            groups.push(group);
+            for (const entry of source.tracks) {
+                const link = entry.url?.replace(/\/$/, '');
+                if (!trackURL.test(link)) {
+                    missed++;
+                    continue;
+                }
+                group.urls.push(link);
+                if (!songs.has(link))
+                    songs.set(link, null);
+                if (album && !songs.get(link))
+                    songs.set(link, { group, info: {
+                            title: source.title, artist: source.artist, position: entry.position
+                        } });
+            }
+        }
+        const saved = new Map();
+        async function saveGroups() {
+            for (const group of groups) {
+                const ids = group.urls.map(url => saved.get(url)).filter(Boolean);
+                if (!ids.length)
+                    continue;
+                const key = 'sc-list:' + owner + ':' + group.url;
+                const id = await (0, db_js_1.kvGet)(key);
+                if (!current() || active?.controller !== controller)
+                    return;
+                if (state_js_1.state.playlists.some(p => p.id === id))
+                    (0, state_js_1.addToPlaylist)(id, ids);
+                else
+                    await (0, db_js_1.kvSetChecked)(key, (0, state_js_1.createPlaylist)(group.name, ids).id);
+                lists++;
+            }
+        }
+        let index = 0;
+        try {
+            for (const [url, album] of songs) {
+                report('Треки · ' + (++index) + ' / ' + songs.size + ' · добавлено ' + added);
+                const key = 'sc-file:' + url;
+                let id = await (0, db_js_1.kvGet)(key);
+                check();
+                const known = state_js_1.state.tracks.get(id);
+                if (!known || known._audioMissing || (album && !known.album)) {
+                    let artwork, file;
+                    try {
+                        file = await request(o => (0, link_download_js_1.downloadAudio)(url, { ...o, onArtworkURL: u => { artwork = u; } }));
+                    }
+                    catch (e) {
+                        skip(e);
+                        continue;
+                    }
+                    const group = album?.group;
+                    if (group?.cover && group.blob === undefined)
+                        group.blob = await (0, link_download_js_1.downloadArtwork)(group.cover, { signal });
+                    const coverBlob = group?.blob || (artwork ? await (0, link_download_js_1.downloadArtwork)(artwork, { signal }) : null);
+                    check();
+                    id = (0, importer_js_1.trackId)(file);
+                    const result = await (0, importer_js_1.importDownloadedAudio)(file, { coverBlob, albumInfo: album?.info });
+                    await (0, db_js_1.kvSetChecked)(key, id);
+                    if (result.added)
+                        added++;
+                    else
+                        existing++;
+                }
+                else
+                    existing++;
+                check();
+                saved.set(url, id);
+                if (likes.has(url) && !state_js_1.state.likes.has(id))
+                    (0, state_js_1.toggleLike)(id);
+            }
+        }
+        finally {
+            if (current() && active?.controller === controller) {
+                // Keep completed playlist entries when paused or out of storage.
+                await saveGroups();
+            }
+        }
+    }
+    catch (e) {
+        reason = e.name === 'AbortError' || signal.aborted ? 'Остановлено. ' :
+            (e.constructor === Error ? e.message : 'Перенос прервался. Проверьте сеть и свободное место.') + ' ';
+    }
+    finally {
+        if (active?.controller === controller) {
+            active = null;
+            const summary = reason + 'Добавлено ' + added + ' · уже было ' + existing + ' · подборок ' + lists + ' · пропущено ' + missed;
+            report(summary);
+            if (current())
+                (0, ui_js_1.toast)('SoundCloud · ' + summary, reason ? 'warn' : 'info');
+        }
+    }
+}
+
+};
 defs["sc-session.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sessionKey = exports.loginOrigin = void 0;
@@ -11664,6 +11912,7 @@ async function prepareLogin(anchor, origin = sc_session_js_1.loginOrigin) {
                 (0, state_js_1.emit)('profile');
                 modal.close();
                 (0, ui_js_1.toast)('Аккаунт SoundCloud подключён');
+                (0, music_accounts_js_1.importAccount)(key, next.soundcloud);
             }
             catch (err) {
                 if (active())
@@ -14702,7 +14951,7 @@ function settingsView() {
         ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
         ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.20.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.21.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
