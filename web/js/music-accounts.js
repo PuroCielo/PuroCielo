@@ -1,3 +1,4 @@
+import { paintTransfer, transferLibrary, stopTransfer } from './sc-library.js';
 import { sessionKey, scRequest, collectionRows, loginOrigin } from './sc-session.js';
 import { sync } from './sync.js';
 import { openModal, toast } from './ui.js';
@@ -92,6 +93,11 @@ export function selectSoundCloud(accounts, next) {
         display:next.verified ? 'SoundCloud' : accounts.display==='SoundCloud' ? null : accounts.display || null};
 }
 
+export function importAccount(key,profile) {
+    const current = () => key===accountKey() && readAccounts().soundcloud?.id===profile.id;
+    if (current()) return transferLibrary(key+':'+profile.id,profile,current);
+}
+
 export function musicAccounts() {
     const key = accountKey();
     let accounts = readAccounts();
@@ -104,6 +110,7 @@ export function musicAccounts() {
         if (api.el.inert || !api.el.isConnected) return;
         const next = {...accounts, ...patch};
         localStorage.setItem(key, JSON.stringify(next));
+        if (accounts.soundcloud && accounts.soundcloud.id!==next.soundcloud?.id) stopTransfer();
         accounts = next;
         emit('profile');
         render();
@@ -126,8 +133,9 @@ export function musicAccounts() {
         ${connected ? `<div class="row-btns">${action('sc-profile','Обновить профиль')}${action('sc-likes','Мои лайки')}${action('sc-playlists','Мои плейлисты')}</div><div data-collection></div>` : ''}
         ${profile ? `<p><b>${esc(profile.name)}</b> · @${esc(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
         <div class="row-btns">${action('play','Слушать треки')}${connected ? '' : link(url+'/likes','Лайки')+link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? action('use-sc',accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof','Подтвердить и показать в профиле')}${action('unlink',connected ? 'Выйти из SoundCloud' : 'Отвязать')}</div>
+        <div data-transfer="${esc(key+':'+profile.id)}">${action('transfer','Перенести медиатеку')}<p role="log"></p></div>
         <details><summary>Добавить другой профиль</summary>${add}</details>` : add}
-        ${connected ? '' : '<p>Для публичного профиля доступны открытые треки. Личная библиотека открывается на сайте SoundCloud.</p>'}
+        <p>Открытые лайки, альбомы, плейлисты и свои треки скачаются на устройство. Закрытые и недоступные записи не переносятся. Повторный запуск добавит недостающее.</p>
         <div class="row-btns">${link(sc+'you/library','Моя библиотека SoundCloud')}</div>
         <div data-proof></div><div data-widget></div>
         <h3 class="sg-title">ListenBrainz</h3>
@@ -136,6 +144,7 @@ export function musicAccounts() {
         <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
         <div class="row-btns">${link('https://listenbrainz.org/settings/','Где взять токен')}${action('validate','Подключить')}</div>`}
         <p role="status"></p><div data-results></div>`;
+        if (profile) paintTransfer(key+':'+profile.id);
     }
     let busy = false, code;
     body.addEventListener('click', async event => {
@@ -179,14 +188,19 @@ export function musicAccounts() {
                 case 'connect':
                     persist(selectSoundCloud(accounts,await soundcloudProfile(body.querySelector('[data-slug]').value)));
                     break;
+                case 'transfer':
+                    importAccount(key,profile);
+                    break;
                 case 'proof':
                     code = 'Puro-' + crypto.randomUUID().slice(0, 13);
-                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><div class="row-btns">${link(sc+profile.slug,'Открыть профиль')}${action('check','Проверить код')}</div>`;
+                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><label><input type="checkbox" data-auto-transfer checked> Скачать открытую медиатеку после подтверждения. Может потребоваться несколько ГБ.</label><div class="row-btns">${link(sc+profile.slug,'Открыть профиль')}${action('check','Проверить код')}</div>`;
                     break;
                 case 'check': {
                     const found = await soundcloudProfile(profile.slug, code);
                     if (found.id !== profile.id) throw Error('Профиль изменился. Добавьте его заново.');
+                    const auto = body.querySelector('[data-auto-transfer]')?.checked;
                     persist({soundcloud:found,display:'SoundCloud'});
+                    if (auto && !api.el.inert && api.el.isConnected) importAccount(key,found);
                     toast('Профиль подтверждён. Код можно удалить.');
                     break;
                 }

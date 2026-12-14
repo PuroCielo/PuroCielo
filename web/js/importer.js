@@ -8,7 +8,7 @@ import { RemoteFile, isNative, isNativeId, nativeId, nativeUrl } from './native.
 import { extOf, norm, stripExt } from './util.js';
 import { confirmBox, toast } from './ui.js';
 
-const trackId = f => `${f.name}|${f.size}`;
+export const trackId = f => `${f.name}|${f.size}`;
 function getDuration(url) {
     return new Promise(res => {
         const a = new Audio();
