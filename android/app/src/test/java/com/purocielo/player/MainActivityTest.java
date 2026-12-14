@@ -37,6 +37,21 @@ public class MainActivityTest {
             return null;
         }
     }
+    @Test public void statusBarIsTransparentAndContentClearsTheCutout() {
+        var controller = Robolectric.buildActivity(MainActivity.class).create();
+        MainActivity activity = controller.get();
+        assertEquals(0, activity.getWindow().getStatusBarColor());
+        android.view.View root = (android.view.View) activity.web.getParent();
+        var insets = new android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 76, 0, 0))
+            .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, 48))
+            .build();
+        root.dispatchApplyWindowInsets(insets);
+        assertEquals(76, activity.safeTop);
+        assertEquals(0, root.getPaddingTop());
+        assertEquals(48, root.getPaddingBottom());
+        controller.destroy();
+    }
     @Test public void documentIdsAreDecodedExactlyOnce() throws Exception {
         RecordingActivity a = new RecordingActivity();
         String id = "primary:Music/100%20real #1.mp3";

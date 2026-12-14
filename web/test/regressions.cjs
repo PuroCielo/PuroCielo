@@ -31,6 +31,39 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('music services validate profiles, isolate credentials and unlink', async ctx => {
+      const p=await ctx.newPage(); await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const m=await import('/web/js/music-accounts.js');
+        let calls=0, header;
+        window.fetch=async(url,options)=>{
+          calls++;
+          if (url.endsWith('validate-token')) {
+            header=options.headers.Authorization;
+            return Response.json({valid:true,user_name:'Tester'});
+          }
+          return Response.json({author_url:'https://soundcloud.com/test',html:'<iframe src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F123&"></iframe>',description:'Puro-abc'});
+        };
+        let rejected=0;
+        for (const value of ['https://soundcloud.com.evil.example/test','https://soundcloud.com/test/track','javascript:alert(1)']) {
+          try { await m.soundcloudProfile(value); } catch { rejected++; }
+        }
+        const invalidCalls=calls;
+        try { await m.soundcloudProfile('test','Puro-wrong'); } catch { rejected++; }
+        const verified=await m.soundcloudProfile('@test','Puro-abc');
+        m.musicAccounts();
+        document.querySelector('[data-token]').value='fake-test-token';
+        document.querySelector('[data-service=validate]').click();
+        await new Promise(resolve=>setTimeout(resolve,30));
+        const linked=localStorage.getItem('puro-music-services:guest');
+        document.querySelector('[data-service=forget]').click();
+        return {verified,rejected,invalidCalls,header,linked,removed:JSON.parse(localStorage.getItem('puro-music-services:guest')).listenbrainz};
+      });
+      assert.equal(result.invalidCalls,0); assert.equal(result.rejected,4);
+      assert.equal(result.verified.id,'123'); assert.equal(result.verified.verified,true);
+      assert.equal(result.header,'Token fake-test-token'); assert.equal(result.linked.includes('fake-test-token'),false);
+      assert.equal(JSON.parse(result.linked).listenbrainz,'Tester'); assert.equal(result.removed,null);
+    });
     await check('library extras: lyrics cache, later list, profiles and safe queue restoration', async ctx => {
       const page = await ctx.newPage(); await page.goto(base + '/__fixture');
       const result = await page.evaluate(async () => {

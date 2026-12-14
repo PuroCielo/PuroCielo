@@ -22,6 +22,7 @@ export function applyTheme(t = state.theme, origin = null) {
         committed = true;
         state.theme = theme;
         root.dataset.theme = theme;
+        window.PuroNative?.lightStatusBar?.(theme === 'light');
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#09090B' : '#F5F5F7');
         save();
         emit('theme');
