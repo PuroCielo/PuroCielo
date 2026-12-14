@@ -273,7 +273,7 @@ function syncThemeBtn() {
         b.innerHTML = (0, icons_js_1.icon)(state_js_1.state.theme === 'dark' ? 'sun' : 'moon');
 }
 function renderSidePlaylists() { (0, util_js_1.$)('#side-playlists').innerHTML = (0, views_js_1.sidebarPlaylists)(); const key = routeKey(route()); (0, util_js_1.$$)('#side-playlists [data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key)); }
-function renderSideProfile() { (0, util_js_1.$)('#side-profile').innerHTML = `${(0, views_js_1.avatarHTML)()}<span class="sp-text"><b>${(0, util_js_1.esc)(state_js_1.state.profile.name)}</b><small>@${(0, util_js_1.esc)(state_js_1.state.profile.username)}</small></span>`; }
+function renderSideProfile() { (0, util_js_1.$)('#side-profile').innerHTML = `${(0, views_js_1.avatarHTML)()}<span class="sp-text"><b>${(0, util_js_1.esc)((0, music_accounts_js_1.displayedProfile)().name)}</b><small>@${(0, util_js_1.esc)((0, music_accounts_js_1.displayedProfile)().username)}</small></span>`; }
 // ================= синхронизация текущего трека / лайков в списках =================
 function syncRows() {
     const id = (0, player_js_2.current)()?.id;
@@ -985,7 +985,8 @@ function emailSignIn() {
     }
 }
 (0, state_js_1.on)('sync', () => {
-    if (route().name === 'settings')
+    renderSideProfile();
+    if (['settings', 'profile', 'home'].includes(route().name))
         render({ keepScroll: true });
 });
 // ---------- редактор умного плейлиста ----------
@@ -1122,9 +1123,9 @@ function cropImage(file, w, h) {
     });
 }
 const QUICK = {
-    name: { title: 'Изменить имя', label: 'Отображаемое имя', max: 40, get: () => state_js_1.state.profile.name, set: v => { state_js_1.state.profile.name = v.trim() || 'Слушатель'; (0, state_js_1.save)(); (0, state_js_1.emit)('profile'); } },
-    username: { title: 'Изменить ник', label: 'Имя пользователя', max: 30, pre: '@', get: () => state_js_1.state.profile.username,
-        set: v => { state_js_1.state.profile.username = (v.trim().replace(/^@+/, '').replace(/[^\w.]/g, '') || 'listener').toLowerCase(); (0, state_js_1.save)(); (0, state_js_1.emit)('profile'); } },
+    name: { title: 'Изменить имя', label: 'Отображаемое имя', max: 40, get: () => (0, music_accounts_js_1.displayedProfile)().name, set: v => { return (0, music_accounts_js_1.changeProfile)({ name: v.trim() || 'Слушатель' }); } },
+    username: { title: 'Изменить ник', label: 'Имя пользователя', max: 30, pre: '@', get: () => (0, music_accounts_js_1.displayedProfile)().username,
+        set: v => { return (0, music_accounts_js_1.changeProfile)({ username: (v.trim().replace(/^@+/, '').replace(/[^\w.-]/g, '') || 'listener').toLowerCase() }); } },
     lyricsProxy: { title: 'Свой сервер текстов', label: 'Адрес Cloudflare Worker (https://…workers.dev)', max: 200, get: () => state_js_1.state.settings.lyricsProxy || '',
         set: v => {
             v = v.trim().replace(/\/+$/, '');
@@ -1137,8 +1138,9 @@ const QUICK = {
 };
 function quickEdit(kind) {
     const q = QUICK[kind];
+    const editingKey = (0, music_accounts_js_1.accountKey)();
     (0, ui_js_1.openModal)({ title: q.title, html: `<label class="field"><span>${q.label}</span>${q.pre ? `<div class="input-pre"><i>${q.pre}</i><input class="input" id="qe" maxlength="${q.max}" value="${(0, util_js_1.esc)(q.get())}"></div>` : `<input class="input" id="qe" maxlength="${q.max}" value="${(0, util_js_1.esc)(q.get())}">`}</label>`,
-        actions: [{ label: 'Отмена' }, { label: 'Сохранить', primary: true, onClick: () => q.set(document.getElementById('qe').value) }],
+        actions: [{ label: 'Отмена' }, { label: 'Сохранить', primary: true, onClick: () => editingKey === (0, music_accounts_js_1.accountKey)() && q.set(document.getElementById('qe').value) }],
         onMount: () => {
             const i = document.getElementById('qe');
             i.focus();
@@ -1150,7 +1152,9 @@ function quickEdit(kind) {
         } });
 }
 function editProfile() {
-    const draft = { ...state_js_1.state.profile };
+    const original = (0, music_accounts_js_1.displayedProfile)();
+    const draft = { ...original };
+    const key = (0, music_accounts_js_1.accountKey)();
     (0, ui_js_1.openModal)({
         title: 'Профиль', wide: true,
         html: `<div class="pe">
@@ -1162,16 +1166,17 @@ function editProfile() {
       <input type="file" accept="image/*" id="pe-file" hidden></div>`,
         actions: [{ label: 'Отмена' }, {
                 label: 'Сохранить', primary: true, onClick: () => {
-                    state_js_1.state.profile = { ...draft, name: (0, util_js_1.$)('#pe-name').value.trim() || 'Слушатель', username: ((0, util_js_1.$)('#pe-user').value.trim().replace(/^@+/, '').replace(/[^\w.]/g, '') || 'listener').toLowerCase() };
-                    (0, state_js_1.save)();
-                    (0, state_js_1.emit)('profile');
+                    if (key !== (0, music_accounts_js_1.accountKey)() || original.source !== (0, music_accounts_js_1.displayedProfile)().source)
+                        return false;
+                    const next = { ...draft, name: (0, util_js_1.$)('#pe-name').value.trim() || 'Слушатель', username: ((0, util_js_1.$)('#pe-user').value.trim().replace(/^@+/, '').replace(/[^\w.-]/g, '') || 'listener').toLowerCase() };
+                    return (0, music_accounts_js_1.changeProfile)(Object.fromEntries(Object.entries(next).filter(([k, v]) => original[k] !== v)));
                 },
             }],
         onMount: api => {
             const paint = () => {
                 (0, util_js_1.$)('#pe-banner').style.backgroundImage = draft.banner ? `url(${draft.banner})` : '';
                 (0, util_js_1.$)('#pe-banner').classList.toggle('default', !draft.banner);
-                (0, util_js_1.$)('#pe-avatar').innerHTML = draft.avatar ? `<span class="avatar xl"><img src="${draft.avatar}" alt=""></span>` : `<span class="avatar xl ph">${(0, util_js_1.esc)((((0, util_js_1.$)('#pe-name')?.value || draft.name).trim() || '?').charAt(0).toUpperCase())}</span>`;
+                (0, util_js_1.$)('#pe-avatar').innerHTML = draft.avatar ? `<span class="avatar xl"><img src="${(0, util_js_1.esc)(draft.avatar)}" alt=""></span>` : `<span class="avatar xl ph">${(0, util_js_1.esc)((((0, util_js_1.$)('#pe-name')?.value || draft.name).trim() || '?').charAt(0).toUpperCase())}</span>`;
             };
             paint();
             let kind = null;
@@ -1687,6 +1692,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.paletteFrom = paletteFrom;
 exports.initBgFx = initBgFx;
 exports.runSplash = runSplash;
+const music_accounts_js_1 = require("./music-accounts.js");
 const state_js_1 = require("./state.js");
 const player_js_1 = require("./player.js");
 const icons_js_1 = require("./icons.js");
@@ -1818,7 +1824,7 @@ function initBgFx() {
         }
     });
 }
-const greet = () => { const h = new Date().getHours(); return (h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер') + ', ' + state_js_1.state.profile.name; };
+const greet = () => { const h = new Date().getHours(); return (h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер') + ', ' + (0, music_accounts_js_1.displayedProfile)().name; };
 function runSplash() {
     const el = $('#splash');
     if (!el)
@@ -2244,7 +2250,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.19.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.19.1', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -5413,7 +5419,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.19.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.19.1/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -6315,7 +6321,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.19.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.19.1. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -6584,6 +6590,9 @@ function dismissElement(el) {
 };
 defs["music-accounts.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.accountKey = void 0;
+exports.displayedProfile = displayedProfile;
+exports.changeProfile = changeProfile;
 exports.handleOf = handleOf;
 exports.soundcloudProfile = soundcloudProfile;
 exports.listenBrainzUser = listenBrainzUser;
@@ -6596,8 +6605,52 @@ const player_js_1 = require("./player.js");
 const sc = 'https://soundcloud.com/';
 const lb = 'https://api.listenbrainz.org/1/';
 const accountKey = () => 'puro-music-services:' + (sync_js_1.sync.user?.uid || 'guest');
+exports.accountKey = accountKey;
 const action = (id, label) => `<button class="btn btn-soft sm" data-service="${id}">${label}</button>`;
 const link = (url, label) => `<a class="btn btn-soft sm" href="${(0, util_js_1.esc)(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+function readAccounts() {
+    try {
+        return JSON.parse(localStorage.getItem((0, exports.accountKey)())) || {};
+    }
+    catch {
+        return {};
+    }
+}
+// Service identities are local overlays. Sync and backups keep the original Puro profile.
+function displayedProfile() {
+    const a = readAccounts();
+    const source = a.display;
+    const scUser = a.soundcloud;
+    let base;
+    if (source === 'SoundCloud' && scUser?.verified)
+        base = { name: scUser.name, username: scUser.slug, avatar: scUser.avatar || null };
+    else if (source === 'ListenBrainz' && a.listenbrainz)
+        base = { name: a.listenbrainz, username: a.listenbrainz, avatar: null };
+    else
+        return state_js_1.state.profile;
+    return { banner: state_js_1.state.profile.banner, ...base, ...a.edits?.[source], source };
+}
+function changeProfile(fields) {
+    const { source } = displayedProfile();
+    if (source) {
+        const a = readAccounts();
+        a.edits || (a.edits = {});
+        a.edits[source] = { ...a.edits[source], ...fields };
+        try {
+            localStorage.setItem((0, exports.accountKey)(), JSON.stringify(a));
+        }
+        catch {
+            (0, ui_js_1.toast)('Недостаточно места для сохранения профиля', 'warn');
+            return false;
+        }
+    }
+    else {
+        Object.assign(state_js_1.state.profile, fields);
+        (0, state_js_1.save)();
+    }
+    (0, state_js_1.emit)('profile');
+    return true;
+}
 function handleOf(value) {
     const input = value.trim().replace(/^@/, '');
     const match = input.match(/^(?:https:\/\/(?:(?:www|m)\.)?soundcloud\.com\/)?([a-z0-9_-]{1,100})\/?(?:[?#].*)?$/i);
@@ -6626,7 +6679,8 @@ async function soundcloudProfile(value, code) {
         throw Error('Нужна страница пользователя SoundCloud.');
     if (code && !String(data.description || '').includes(code))
         throw Error('Код пока не виден в описании. Сохраните изменения в SoundCloud и повторите через несколько минут.');
-    return { slug, id, name: String(data.author_name || slug).slice(0, 100), verified: !!code };
+    const avatar = /^https:\/\/i[0-9]+\.sndcdn\.com\/[a-zA-Z0-9_.-]+$/.test(data.thumbnail_url) ? data.thumbnail_url : null;
+    return { slug, id, avatar, name: String(data.author_name || slug).slice(0, 100), verified: !!code };
 }
 async function listenBrainzUser(token) {
     if (!token.trim())
@@ -6637,39 +6691,39 @@ async function listenBrainzUser(token) {
     return String(data.user_name);
 }
 function musicAccounts() {
-    const key = accountKey();
-    let accounts = {};
-    try {
-        accounts = JSON.parse(localStorage.getItem(key)) || {};
-    }
-    catch { }
+    const key = (0, exports.accountKey)();
+    let accounts = readAccounts();
     const api = (0, ui_js_1.openModal)({ title: 'Музыкальные сервисы', html: '', wide: true });
     const body = api.el.querySelector('.modal-body');
     body.classList.add('service-list');
     const status = text => { body.querySelector('[role=status]').textContent = text; };
     const persist = patch => {
-        if (key !== accountKey())
+        if (key !== (0, exports.accountKey)())
             throw Error('Аккаунт изменился. Откройте окно заново.');
         const next = { ...accounts, ...patch };
         localStorage.setItem(key, JSON.stringify(next));
         accounts = next;
+        (0, state_js_1.emit)('profile');
         render();
     };
     function render() {
         const profile = accounts.soundcloud;
         const user = accounts.listenbrainz;
         const url = profile ? sc + handleOf(profile.slug) : sc;
-        body.innerHTML = `<p>Подключения сохраняются на этом устройстве.</p>
+        body.innerHTML = `<p>Сейчас в плеере · ${(0, util_js_1.esc)(accounts.display || 'Puro Cielo')}. Выбор сохраняется на этом устройстве. Изменения в плеере видны только здесь.</p>
+        ${accounts.display ? action('local', 'Вернуть профиль Puro Cielo') : ''}
+
         <h3 class="sg-title">SoundCloud</h3>
+        ${link(sc + 'signin', 'Войти на сайте SoundCloud')}
         ${profile ? `<p><b>${(0, util_js_1.esc)(profile.name)}</b> · @${(0, util_js_1.esc)(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
-        <div class="row-btns">${action('play', 'Слушать треки')}${link(url + '/likes', 'Лайки')}${link(url + '/sets', 'Плейлисты')}${link(url, 'Профиль')}${profile.verified ? '' : action('proof', 'Подтвердить владение')}${action('unlink', 'Отвязать')}</div>` :
-            `<label class="field"><span>Публичный профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
+        <div class="row-btns">${action('play', 'Слушать треки')}${link(url + '/likes', 'Лайки')}${link(url + '/sets', 'Плейлисты')}${link(url, 'Профиль')}${profile.verified ? action('use-sc', accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof', 'Подтвердить и показать в профиле')}${action('unlink', 'Отвязать')}</div>` :
+            `<label class="field"><span>После входа вставьте ссылку на профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
         <div class="row-btns">${action('connect', 'Добавить профиль')}</div>`}
-        <p>Публичные треки можно слушать здесь. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
+        <p>Чтобы использовать имя и аватар, подтвердите профиль кодом в описании. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
         <div class="row-btns">${link(sc + 'you/library', 'Моя библиотека SoundCloud')}</div>
         <div data-proof></div><div data-widget></div>
         <h3 class="sg-title">ListenBrainz</h3>
-        ${user ? `<p>${(0, util_js_1.esc)(user)}</p><div class="row-btns">${action('history', 'Недавние прослушивания')}${action('forget', 'Отвязать')}</div>` :
+        ${user ? `<p>${(0, util_js_1.esc)(user)}</p><div class="row-btns">${action('history', 'Недавние прослушивания')}${action('use-lb', 'Показывать в профиле')}${action('forget', 'Отвязать')}</div>` :
             `<p>Токен отправляется только в ListenBrainz для проверки и не сохраняется. После подключения доступна публичная история.</p>
         <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
         <div class="row-btns">${link('https://listenbrainz.org/settings/', 'Где взять токен')}${action('validate', 'Подключить')}</div>`}
@@ -6684,7 +6738,7 @@ function musicAccounts() {
         button.disabled = true;
         status('Проверяю…');
         try {
-            if (key !== accountKey()) {
+            if (key !== (0, exports.accountKey)()) {
                 api.close();
                 return;
             }
@@ -6702,13 +6756,38 @@ function musicAccounts() {
                     const found = await soundcloudProfile(profile.slug, code);
                     if (found.id !== profile.id)
                         throw Error('Профиль изменился. Добавьте его заново.');
-                    persist({ soundcloud: found });
+                    persist({ soundcloud: found, display: 'SoundCloud' });
                     (0, ui_js_1.toast)('Профиль подтверждён. Код можно удалить.');
                     break;
                 }
-                case 'unlink':
-                    persist({ soundcloud: null });
+                case 'local':
+                    persist({ display: null });
                     break;
+                case 'use-lb':
+                    persist({ display: 'ListenBrainz' });
+                    break;
+                case 'use-sc': {
+                    if (!profile?.verified)
+                        return;
+                    const fresh = await soundcloudProfile(profile.slug);
+                    if (fresh.id !== profile.id)
+                        throw Error('Адрес профиля изменился. Подтвердите его заново.');
+                    const edits = { ...accounts.edits };
+                    if (accounts.display === 'SoundCloud') {
+                        const { name, username, avatar, ...keep } = edits.SoundCloud || {};
+                        edits.SoundCloud = keep;
+                    }
+                    persist({ soundcloud: { ...fresh, verified: true }, display: 'SoundCloud', edits });
+                    break;
+                }
+                case 'unlink':
+                case 'forget': {
+                    const source = button.dataset.service === 'unlink' ? 'SoundCloud' : 'ListenBrainz';
+                    const edits = { ...accounts.edits };
+                    delete edits[source];
+                    persist({ [source.toLowerCase()]: null, edits, display: accounts.display === source ? null : accounts.display || null });
+                    break;
+                }
                 case 'play': {
                     if (!/^\d+$/.test(profile.id))
                         throw Error('Добавьте профиль заново.');
@@ -6729,12 +6808,9 @@ function musicAccounts() {
                     const field = body.querySelector('[data-token]');
                     const pending = listenBrainzUser(field.value);
                     field.value = '';
-                    persist({ listenbrainz: await pending });
+                    persist({ listenbrainz: await pending, display: 'ListenBrainz' });
                     break;
                 }
-                case 'forget':
-                    persist({ listenbrainz: null });
-                    break;
                 case 'history': {
                     const response = await request(lb + 'user/' + encodeURIComponent(accounts.listenbrainz) + '/listens?count=25');
                     const rows = response.payload.listens.map(l => l.track_metadata);
@@ -10778,6 +10854,7 @@ exports.settingsView = settingsView;
 exports.duplicatesView = duplicatesView;
 exports.fixView = fixView;
 exports.sidebarPlaylists = sidebarPlaylists;
+const music_accounts_js_1 = require("./music-accounts.js");
 const library_extras_js_1 = require("./library-extras.js");
 const diagnostics_js_1 = require("./diagnostics.js");
 const lyrics_connection_js_1 = require("./lyrics-connection.js");
@@ -10816,9 +10893,9 @@ const mosaic = (tracks, seed, cls = '') => {
     return (0, exports.cov)(covers[0] || null, seed, cls);
 };
 exports.mosaic = mosaic;
-const avatarHTML = (cls = '') => state_js_1.state.profile.avatar
-    ? `<span class="avatar ${cls}"><img src="${state_js_1.state.profile.avatar}" alt=""></span>`
-    : `<span class="avatar ph ${cls}">${(0, util_js_1.esc)((state_js_1.state.profile.name || '?').trim().charAt(0).toUpperCase())}</span>`;
+const avatarHTML = (cls = '') => (0, music_accounts_js_1.displayedProfile)().avatar
+    ? `<span class="avatar ${cls}"><img src="${(0, util_js_1.esc)((0, music_accounts_js_1.displayedProfile)().avatar)}" alt=""></span>`
+    : `<span class="avatar ph ${cls}">${(0, util_js_1.esc)(((0, music_accounts_js_1.displayedProfile)().name || '?').trim().charAt(0).toUpperCase())}</span>`;
 exports.avatarHTML = avatarHTML;
 const albumHref = k => '#/album/' + (0, util_js_1.enc)(k);
 const artistHref = k => '#/artist/' + (0, util_js_1.enc)(k);
@@ -10966,7 +11043,7 @@ function mixView(id) {
 function greeting() {
     const h = new Date().getHours();
     const g = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-    return `${g}, ${state_js_1.state.profile.name}`;
+    return `${g}, ${(0, music_accounts_js_1.displayedProfile)().name}`;
 }
 // Раздел главной в выбранном виде: лента / сетка / список
 function block(mode, title, { cards, rows, href, railMax = 14, gridMax = 18, listMax = 8 }) {
@@ -11303,14 +11380,16 @@ const sw = (k, on_) => `<button class="switch ${on_ ? 'on' : ''}" role="switch" 
 const srow = (title, desc, ctl) => `<div class="setting"><div><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ''}</div><div class="setting-ctl">${ctl}</div></div>`;
 const sleepLabel = () => player_js_1.sleepState.endOfTrack ? 'до конца трека' : player_js_1.sleepState.until ? `ещё ${Math.max(1, Math.round((player_js_1.sleepState.until - Date.now()) / 60000))} мин` : 'выключен';
 function profileView() {
-    const p = state_js_1.state.profile, d = (0, state_js_1.derived)(), s = state_js_1.state.settings;
-    const banner = p.banner ? `<img src="${p.banner}" alt="">` : '';
+    const p = (0, music_accounts_js_1.displayedProfile)(), d = (0, state_js_1.derived)(), s = state_js_1.state.settings;
+    const banner = p.banner ? `<img src="${(0, util_js_1.esc)(p.banner)}" alt="">` : '';
     return `<section class="profile">
     <div class="profile-banner ${p.banner ? '' : 'default'}">${banner}<button class="btn btn-glass sm" data-action="edit-profile">${(0, icons_js_1.icon)('edit')}Изменить</button></div>
     <div class="profile-body">
       <div class="profile-avatar">${(0, exports.avatarHTML)('xl')}</div>
       <div class="profile-id"><h1>${(0, util_js_1.esc)(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${(0, icons_js_1.icon)('edit')}</button></h1><p class="handle">@${(0, util_js_1.esc)(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${(0, icons_js_1.icon)('edit')}</button></p></div>
+      ${p.source ? `<p class="hint">${(0, util_js_1.esc)(p.source)} · Изменения видны только в Puro Cielo</p>` : ''}
       <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
+      ${accountSection()}
       <div class="stats">
         <div><b>${d.all.length}</b><span>песен</span></div><div><b>${d.albums.length + d.singles.length}</b><span>релизов</span></div>
         <div><b>${d.artistList.length}</b><span>артистов</span></div><div><b>${state_js_1.state.likes.size}</b><span>нравится</span></div><div><b>${state_js_1.state.playlists.length}</b><span>плейлистов</span></div>
@@ -11396,7 +11475,7 @@ function settingsView() {
         ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
         ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.19.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.19.1. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}

@@ -1,14 +1,48 @@
 import { sync } from './sync.js';
 import { openModal, toast } from './ui.js';
 import { esc, norm } from './util.js';
-import { derived } from './state.js';
+import { derived, state, emit, save } from './state.js';
 import { audio, playList } from './player.js';
 
 const sc = 'https://soundcloud.com/';
 const lb = 'https://api.listenbrainz.org/1/';
-const accountKey = () => 'puro-music-services:' + (sync.user?.uid || 'guest');
+export const accountKey = () => 'puro-music-services:' + (sync.user?.uid || 'guest');
 const action = (id, label) => `<button class="btn btn-soft sm" data-service="${id}">${label}</button>`;
 const link = (url, label) => `<a class="btn btn-soft sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+function readAccounts() {
+    try { return JSON.parse(localStorage.getItem(accountKey())) || {}; } catch { return {}; }
+}
+
+// Service identities are local overlays. Sync and backups keep the original Puro profile.
+export function displayedProfile() {
+    const a = readAccounts();
+    const source = a.display;
+    const scUser = a.soundcloud;
+    let base;
+    if (source === 'SoundCloud' && scUser?.verified)
+        base = { name:scUser.name, username:scUser.slug, avatar:scUser.avatar || null };
+    else if (source === 'ListenBrainz' && a.listenbrainz)
+        base = { name:a.listenbrainz, username:a.listenbrainz, avatar:null };
+    else return state.profile;
+    return { banner:state.profile.banner, ...base, ...a.edits?.[source], source };
+}
+
+export function changeProfile(fields) {
+    const {source} = displayedProfile();
+    if (source) {
+        const a = readAccounts();
+        a.edits ||= {};
+        a.edits[source] = {...a.edits[source], ...fields};
+        try { localStorage.setItem(accountKey(), JSON.stringify(a)); }
+        catch { toast('Недостаточно места для сохранения профиля', 'warn'); return false; }
+    } else {
+        Object.assign(state.profile, fields);
+        save();
+    }
+    emit('profile');
+    return true;
+}
 
 export function handleOf(value) {
     const input = value.trim().replace(/^@/, '');
@@ -33,7 +67,8 @@ export async function soundcloudProfile(value, code) {
     const id = String(data.html || '').replace(/%2f/gi, '/').match(/api\.soundcloud\.com\/users\/(\d+)(?:[&"']|$)/)?.[1];
     if (!id || !data.author_url || handleOf(data.author_url) !== slug) throw Error('Нужна страница пользователя SoundCloud.');
     if (code && !String(data.description || '').includes(code)) throw Error('Код пока не виден в описании. Сохраните изменения в SoundCloud и повторите через несколько минут.');
-    return { slug, id, name: String(data.author_name || slug).slice(0,100), verified: !!code };
+    const avatar = /^https:\/\/i[0-9]+\.sndcdn\.com\/[a-zA-Z0-9_.-]+$/.test(data.thumbnail_url) ? data.thumbnail_url : null;
+    return { slug, id, avatar, name: String(data.author_name || slug).slice(0,100), verified: !!code };
 }
 
 export async function listenBrainzUser(token) {
@@ -45,8 +80,7 @@ export async function listenBrainzUser(token) {
 
 export function musicAccounts() {
     const key = accountKey();
-    let accounts = {};
-    try { accounts = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+    let accounts = readAccounts();
     const api = openModal({title:'Музыкальные сервисы', html:'', wide:true});
     const body = api.el.querySelector('.modal-body');
     body.classList.add('service-list');
@@ -56,23 +90,27 @@ export function musicAccounts() {
         const next = {...accounts, ...patch};
         localStorage.setItem(key, JSON.stringify(next));
         accounts = next;
+        emit('profile');
         render();
     };
     function render() {
         const profile = accounts.soundcloud;
         const user = accounts.listenbrainz;
         const url = profile ? sc + handleOf(profile.slug) : sc;
-        body.innerHTML = `<p>Подключения сохраняются на этом устройстве.</p>
+        body.innerHTML = `<p>Сейчас в плеере · ${esc(accounts.display || 'Puro Cielo')}. Выбор сохраняется на этом устройстве. Изменения в плеере видны только здесь.</p>
+        ${accounts.display ? action('local','Вернуть профиль Puro Cielo') : ''}
+
         <h3 class="sg-title">SoundCloud</h3>
+        ${link(sc+'signin','Войти на сайте SoundCloud')}
         ${profile ? `<p><b>${esc(profile.name)}</b> · @${esc(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
-        <div class="row-btns">${action('play','Слушать треки')}${link(url+'/likes','Лайки')}${link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? '' : action('proof','Подтвердить владение')}${action('unlink','Отвязать')}</div>` :
-        `<label class="field"><span>Публичный профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
+        <div class="row-btns">${action('play','Слушать треки')}${link(url+'/likes','Лайки')}${link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? action('use-sc',accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof','Подтвердить и показать в профиле')}${action('unlink','Отвязать')}</div>` :
+        `<label class="field"><span>После входа вставьте ссылку на профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
         <div class="row-btns">${action('connect','Добавить профиль')}</div>`}
-        <p>Публичные треки можно слушать здесь. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
+        <p>Чтобы использовать имя и аватар, подтвердите профиль кодом в описании. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
         <div class="row-btns">${link(sc+'you/library','Моя библиотека SoundCloud')}</div>
         <div data-proof></div><div data-widget></div>
         <h3 class="sg-title">ListenBrainz</h3>
-        ${user ? `<p>${esc(user)}</p><div class="row-btns">${action('history','Недавние прослушивания')}${action('forget','Отвязать')}</div>` :
+        ${user ? `<p>${esc(user)}</p><div class="row-btns">${action('history','Недавние прослушивания')}${action('use-lb','Показывать в профиле')}${action('forget','Отвязать')}</div>` :
         `<p>Токен отправляется только в ListenBrainz для проверки и не сохраняется. После подключения доступна публичная история.</p>
         <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
         <div class="row-btns">${link('https://listenbrainz.org/settings/','Где взять токен')}${action('validate','Подключить')}</div>`}
@@ -100,11 +138,31 @@ export function musicAccounts() {
                 case 'check': {
                     const found = await soundcloudProfile(profile.slug, code);
                     if (found.id !== profile.id) throw Error('Профиль изменился. Добавьте его заново.');
-                    persist({soundcloud:found});
+                    persist({soundcloud:found,display:'SoundCloud'});
                     toast('Профиль подтверждён. Код можно удалить.');
                     break;
                 }
-                case 'unlink': persist({soundcloud:null}); break;
+                case 'local': persist({display:null}); break;
+                case 'use-lb': persist({display:'ListenBrainz'}); break;
+                case 'use-sc': {
+                    if (!profile?.verified) return;
+                    const fresh = await soundcloudProfile(profile.slug);
+                    if (fresh.id !== profile.id) throw Error('Адрес профиля изменился. Подтвердите его заново.');
+                    const edits = {...accounts.edits};
+                    if (accounts.display === 'SoundCloud') {
+                        const {name, username, avatar, ...keep} = edits.SoundCloud || {};
+                        edits.SoundCloud = keep;
+                    }
+                    persist({soundcloud:{...fresh,verified:true},display:'SoundCloud',edits});
+                    break;
+                }
+                case 'unlink': case 'forget': {
+                    const source = button.dataset.service === 'unlink' ? 'SoundCloud' : 'ListenBrainz';
+                    const edits = {...accounts.edits};
+                    delete edits[source];
+                    persist({[source.toLowerCase()]:null,edits,display:accounts.display === source ? null : accounts.display || null});
+                    break;
+                }
                 case 'play': {
                     if (!/^\d+$/.test(profile.id)) throw Error('Добавьте профиль заново.');
                     audio.pause();
@@ -123,10 +181,10 @@ export function musicAccounts() {
                     const field = body.querySelector('[data-token]');
                     const pending = listenBrainzUser(field.value);
                     field.value = '';
-                    persist({listenbrainz:await pending});
+                    persist({listenbrainz:await pending,display:'ListenBrainz'});
                     break;
                 }
-                case 'forget': persist({listenbrainz:null}); break;
+
                 case 'history': {
                     const response = await request(lb+'user/'+encodeURIComponent(accounts.listenbrainz)+'/listens?count=25');
                     const rows = response.payload.listens.map(l => l.track_metadata);

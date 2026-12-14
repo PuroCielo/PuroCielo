@@ -1,3 +1,4 @@
+import { displayedProfile } from './music-accounts.js';
 import { getTrack, on, state } from './state.js';
 import { audio, current } from './player.js';
 import { icon } from './icons.js';
@@ -125,7 +126,7 @@ export function initBgFx() {
         paintCover();
     } });
 }
-const greet = () => { const h = new Date().getHours(); return (h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер') + ', ' + state.profile.name; };
+const greet = () => { const h = new Date().getHours(); return (h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер') + ', ' + displayedProfile().name; };
 export function runSplash() {
     const el = $('#splash');
     if (!el)
