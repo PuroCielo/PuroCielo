@@ -9,7 +9,7 @@ test('PKCE, browser binding, one-use exchange, no token disclosure', async t=>{
     const db = new DatabaseSync(':memory:');
     db.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'));
     const env = {CLIENT_ID:'demo',CLIENT_SECRET:'demo-secret',ORIGIN:'https://example.org',
-        DB:{prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args)})})}};
+        DB:{prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args),run:()=>db.prepare(sql).run(...args)})})}};
     const call=(path,init)=>worker.fetch(new Request(env.ORIGIN+path,init),env);
     const verifier=randomBytes(32).toString('base64url');
     const challenge=createHash('sha256').update(verifier).digest('base64url');
@@ -23,18 +23,36 @@ test('PKCE, browser binding, one-use exchange, no token disclosure', async t=>{
     assert.equal((await call(callback)).status,400);
     assert.equal((await finish(verifier)).status,202);
     assert.equal((await call(callback,browser)).status,200);
+    const confirm={method:'POST',headers:{...browser.headers,Origin:env.ORIGIN},body:new URLSearchParams({choice:'allow'})};
+    assert.equal((await call(callback,confirm)).status,200);
     assert.equal((await call(callback,browser)).status,400);
     assert.equal((await finish(randomBytes(32).toString('base64url'))).status,202);
     t.mock.method(globalThis,'fetch',async(url,options)=>{
-        if(url.endsWith('/oauth/token')){
+        if(String(url).endsWith('/oauth/token')){
+            if(options.body.get('grant_type')==='refresh_token'){
+                assert.equal(options.body.get('refresh_token'),'rotate-me');
+                return Response.json({access_token:'renewed',expires_in:3600});
+            }
             assert.equal(options.body.get('code_verifier'),verifier);
             assert.equal(options.body.get('code'),'ok');
-            return Response.json({access_token:'test-token'});
+            return Response.json({access_token:'test-token',refresh_token:'rotate-me',expires_in:1});
+        }
+        if(String(url).includes('/me/likes/tracks')) {
+            assert.equal(options.headers.Authorization,'OAuth renewed');
+            return Response.json({collection:[{title:'Track',id:10,user:{username:'artist'}}]});
         }
         assert.equal(url,'https://api.soundcloud.com/me');
         assert.equal(options.headers.Authorization,'OAuth test-token');
         return Response.json({id:42,username:'Alice',permalink:'alice',private:'excluded'});
     });
-    assert.deepEqual(await (await finish(verifier)).json(),{id:'42',username:'Alice',permalink:'alice'});
+    const {session,...user}=await (await finish(verifier)).json();
+    assert.equal(session.length,43);
+    assert.deepEqual(user,{id:'42',username:'Alice',permalink:'alice'});
     assert.equal((await finish(verifier)).status,202);
+    const post=path=>call(path,{method:'POST',body:session});
+    const stored=JSON.stringify(db.prepare('SELECT * FROM sessions').get());
+    for(const secret of ['test-token','rotate-me',session]) assert.equal(stored.includes(secret),false);
+    assert.equal((await (await post('/likes')).json()).items[0].title,'Track');
+    assert.equal((await post('/logout')).status,200);
+    assert.equal((await post('/likes')).status,401);
 });

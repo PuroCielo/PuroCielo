@@ -31,6 +31,27 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('SoundCloud QR uses an independent challenge and profiles keep separate edits',async ctx=>{
+      const p=await ctx.newPage();await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const {prepareLogin}=await import('/web/js/soundcloud-login.js');
+        const {selectSoundCloud}=await import('/web/js/music-accounts.js');
+        const one={id:'1',slug:'one',verified:true},two={id:'2',slug:'two',verified:false};
+        const original={soundcloud:one,display:'SoundCloud',edits:{SoundCloud:{name:'Alice'}}};
+        const next=selectSoundCloud(original,two),back=selectSoundCloud(next,one);
+        const box=document.createElement('div');document.body.append(box);
+        box.innerHTML='<a></a><button data-sc-qr>QR</button>';
+        const a=box.querySelector('a');
+        await prepareLogin(a,'https://broker.example');
+        const challenge=new URL(a.href).searchParams.get('challenge');
+        box.querySelector('button').click();
+        const img=document.querySelector('.modal img');await img.decode();
+        const code=document.querySelector('.modal-body h2').textContent;
+        document.querySelector('[data-close]').click();
+        return [img.naturalWidth>200,code===challenge.slice(0,8),next.display,next.edits.SoundCloud.name||'',back.edits.SoundCloud.name,back.savedSC[0].profile.slug];
+      });
+      assert.deepEqual(result,[true,true,null,'','Alice','two']);
+    });
     await check('SoundCloud OAuth links only the initiating profile and respects cancellation', async ctx=>{
       const p=await ctx.newPage();await p.goto(base+'/__fixture');
       await p.evaluate(async()=>{
@@ -40,7 +61,7 @@ const server = http.createServer((req, res) => {
           await prepareLogin(a,'https://broker.example');
           a.addEventListener('click',e=>e.preventDefault());a.click();
         };
-        window.fetch=async()=>Response.json({id:'42',permalink:'alice',username:'Alice'});
+        window.fetch=async()=>Response.json({id:'42',permalink:'alice',username:'Alice',session:'a'.repeat(43)});
         await start();
       });
       const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('puro-music-services:guest')));

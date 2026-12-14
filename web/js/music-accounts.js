@@ -1,3 +1,4 @@
+import { sessionKey, scRequest, collectionRows, loginOrigin } from './sc-session.js';
 import { sync } from './sync.js';
 import { openModal, toast } from './ui.js';
 import { esc, norm } from './util.js';
@@ -78,6 +79,19 @@ export async function listenBrainzUser(token) {
     return String(data.user_name);
 }
 
+// Only the selected profile participates in rendering. Keep edits with their owner.
+export function selectSoundCloud(accounts, next) {
+    const edits = {...accounts.edits};
+    const previous = accounts.soundcloud;
+    const saved = [...(accounts.savedSC || [])];
+    if (previous && previous.id !== next.id) saved.push({profile:previous, edits:edits.SoundCloud});
+    const existing = previous?.id === next.id ? {profile:previous,edits:edits.SoundCloud} : saved.find(x=>x.profile.id===next.id);
+    if (!next.verified && existing?.profile.verified) next = {...existing.profile,...next,verified:true};
+    edits.SoundCloud = existing?.edits || {};
+    return {...accounts, edits, soundcloud:next, savedSC:saved.filter(x=>x.profile.id!==next.id),
+        display:next.verified ? 'SoundCloud' : accounts.display==='SoundCloud' ? null : accounts.display || null};
+}
+
 export function musicAccounts() {
     const key = accountKey();
     let accounts = readAccounts();
@@ -87,6 +101,7 @@ export function musicAccounts() {
     const status = text => { body.querySelector('[role=status]').textContent = text; };
     const persist = patch => {
         if (key !== accountKey()) throw Error('Аккаунт изменился. Откройте окно заново.');
+        if (api.el.inert || !api.el.isConnected) return;
         const next = {...accounts, ...patch};
         localStorage.setItem(key, JSON.stringify(next));
         accounts = next;
@@ -96,17 +111,23 @@ export function musicAccounts() {
     function render() {
         const profile = accounts.soundcloud;
         const user = accounts.listenbrainz;
+        const connected = profile?.oauth && loginOrigin && localStorage.getItem(sessionKey(key,profile.id));
+        const other = (accounts.savedSC || []).map((x,i)=>action('switch-'+i,'@'+esc(x.profile.slug))).join('');
+        const add = `<label class="field"><span>Ссылка на публичный профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
+            <div class="row-btns">${action('connect','Добавить профиль')}</div>`;
         const url = profile ? sc + handleOf(profile.slug) : sc;
         body.innerHTML = `<p>Сейчас в плеере · ${esc(accounts.display || 'Puro Cielo')}. Выбор сохраняется на этом устройстве. Изменения в плеере видны только здесь.</p>
         ${accounts.display ? action('local','Вернуть профиль Puro Cielo') : ''}
 
         <h3 class="sg-title">SoundCloud</h3>
-        ${link(sc+'signin','Войти на сайте SoundCloud')}
+        ${!loginOrigin ? link(sc+'signin','Войти на сайте SoundCloud') : ''}
+        ${other ? `<p>Переключить профиль</p><div class="row-btns">${other}</div>` : ''}
+        ${connected && profile.stats ? `<p>Подписчики · ${Number(profile.stats.followers)||0} · Подписки · ${Number(profile.stats.following)||0}<br>Треки · ${Number(profile.stats.tracks)||0} · Плейлисты · ${Number(profile.stats.playlists)||0}</p>` : ''}
+        ${connected ? `<div class="row-btns">${action('sc-profile','Обновить профиль')}${action('sc-likes','Мои лайки')}${action('sc-playlists','Мои плейлисты')}</div><div data-collection></div>` : ''}
         ${profile ? `<p><b>${esc(profile.name)}</b> · @${esc(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
-        <div class="row-btns">${action('play','Слушать треки')}${link(url+'/likes','Лайки')}${link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? action('use-sc',accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof','Подтвердить и показать в профиле')}${action('unlink','Отвязать')}</div>` :
-        `<label class="field"><span>После входа вставьте ссылку на профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
-        <div class="row-btns">${action('connect','Добавить профиль')}</div>`}
-        <p>Чтобы использовать имя и аватар, подтвердите профиль кодом в описании. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
+        <div class="row-btns">${action('play','Слушать треки')}${connected ? '' : link(url+'/likes','Лайки')+link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? action('use-sc',accounts.display === 'SoundCloud' ? 'Вернуть имя, ник и фото SoundCloud' : 'Показывать в профиле') : action('proof','Подтвердить и показать в профиле')}${action('unlink',connected ? 'Выйти из SoundCloud' : 'Отвязать')}</div>
+        <details><summary>Добавить другой профиль</summary>${add}</details>` : add}
+        ${connected ? '' : '<p>Для публичного профиля доступны открытые треки. Личная библиотека открывается на сайте SoundCloud.</p>'}
         <div class="row-btns">${link(sc+'you/library','Моя библиотека SoundCloud')}</div>
         <div data-proof></div><div data-widget></div>
         <h3 class="sg-title">ListenBrainz</h3>
@@ -127,9 +148,36 @@ export function musicAccounts() {
             if (key !== accountKey()) { api.close(); return; }
             const profile = accounts.soundcloud;
             const results = body.querySelector('[data-results]');
-            switch (button.dataset.service) {
+            const command = button.dataset.service;
+            if (command.startsWith('switch-')) {
+                const item = accounts.savedSC[Number(command.slice(7))];
+                persist(selectSoundCloud(accounts,item.profile));
+                return;
+            }
+            if (command.startsWith('sc-')) {
+                const [,resource,offset='0'] = command.split('-');
+                const session = localStorage.getItem(sessionKey(key,profile.id));
+                const data = await scRequest(session,'/'+resource+'?offset='+offset);
+                if (key !== accountKey() || readAccounts().soundcloud?.id !== profile.id || api.el.inert) return;
+                if (resource === 'profile') {
+                    if (String(data.id)!==profile.id) throw Error('Профиль изменился. Войдите заново.');
+                    const avatar = /^https:\/\/i[0-9]+\.sndcdn\.com\/[a-zA-Z0-9_.-]+$/.test(data.avatar_url) ? data.avatar_url : null;
+                    persist({soundcloud:{...profile,slug:handleOf(data.permalink),name:String(data.username).slice(0,100),avatar,
+                        stats:{followers:data.followers_count,following:data.followings_count,tracks:data.track_count,playlists:data.playlist_count}}});
+                    status('Профиль обновлён');
+                } else {
+                    const box = body.querySelector('[data-collection]');
+                    if (offset==='0') box.innerHTML='';
+                    else button.remove();
+                    box.insertAdjacentHTML('beforeend', (collectionRows(data.items) || '<p>Нет доступных ссылок</p>') +
+                        (data.more ? action('sc-'+resource+'-'+(Number(offset)+data.items.length),'Показать ещё') : ''));
+                    status('');
+                }
+                return;
+            }
+            switch (command) {
                 case 'connect':
-                    persist({soundcloud:await soundcloudProfile(body.querySelector('[data-slug]').value)});
+                    persist(selectSoundCloud(accounts,await soundcloudProfile(body.querySelector('[data-slug]').value)));
                     break;
                 case 'proof':
                     code = 'Puro-' + crypto.randomUUID().slice(0, 13);
@@ -153,12 +201,21 @@ export function musicAccounts() {
                         const {name, username, avatar, ...keep} = edits.SoundCloud || {};
                         edits.SoundCloud = keep;
                     }
-                    persist({soundcloud:{...fresh,verified:true},display:'SoundCloud',edits});
+                    persist({soundcloud:{...profile,...fresh,verified:true},display:'SoundCloud',edits});
                     break;
                 }
                 case 'unlink': case 'forget': {
                     const source = button.dataset.service === 'unlink' ? 'SoundCloud' : 'ListenBrainz';
                     const edits = {...accounts.edits};
+                    if (source==='SoundCloud') {
+                        const slot = sessionKey(key,profile.id);
+                        const session = localStorage.getItem(slot);
+                        if (session) {
+                            try { await scRequest(session,'/logout'); }
+                            catch { toast('Выход на устройстве выполнен. Сервер не подтвердил отзыв сеанса.', 'warn'); }
+                            localStorage.removeItem(slot);
+                        }
+                    }
                     delete edits[source];
                     persist({[source.toLowerCase()]:null,edits,display:accounts.display === source ? null : accounts.display || null});
                     break;
