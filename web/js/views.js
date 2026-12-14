@@ -514,6 +514,7 @@ export function profileView() {
     <div class="profile-body">
       <div class="profile-avatar">${avatarHTML('xl')}</div>
       <div class="profile-id"><h1>${esc(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${icon('edit')}</button></h1><p class="handle">@${esc(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${icon('edit')}</button></p></div>
+      <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
       <div class="stats">
         <div><b>${d.all.length}</b><span>песен</span></div><div><b>${d.albums.length + d.singles.length}</b><span>релизов</span></div>
         <div><b>${d.artistList.length}</b><span>артистов</span></div><div><b>${state.likes.size}</b><span>нравится</span></div><div><b>${state.playlists.length}</b><span>плейлистов</span></div>
@@ -541,6 +542,7 @@ export function settingsView() {
     const sleepCur = sleepState.endOfTrack ? 'track' : sleepState.until ? Math.round((sleepState.until - Date.now()) / 60000 / 15) * 15 : 0;
     return `<div class="settings-page"><header class="page-head"><div><h1>Настройки</h1><p class="page-sub">Подстройте плеер под себя</p></div></header>
       ${accountSection()}
+      <div class="settings">${srow('Музыкальные сервисы','SoundCloud · ListenBrainz','<button class="btn btn-soft sm" data-action="music-accounts">Открыть</button>')}</div>
       <h2 class="sg-title">Внешний вид</h2>
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${icon('moon')}Тёмная</button><button class="${state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${icon('sun')}Светлая</button></div>`)}

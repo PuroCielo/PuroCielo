@@ -1,3 +1,4 @@
+import { musicAccounts } from './music-accounts.js';
 import { showMusicCache } from './music-cache.js';
 import { showLater, addLater, showQueueHistory, showAudioProfiles, warmLyricsSearch, playLyricMatch } from './library-extras.js';
 import { reviewLibrary } from './library-review.js';
@@ -434,6 +435,7 @@ function doAction(el, e) {
             setSetting('homeHidden', [...hid]);
             break;
         }
+        case 'music-accounts': musicAccounts(); break;
         case 'diagnostics': showDiagnostics(); break;
         case 'batch-tags': openBatchTags(); break;
         case 'listen-later': showLater(); break;

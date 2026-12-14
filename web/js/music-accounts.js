@@ -1,0 +1,153 @@
+import { sync } from './sync.js';
+import { openModal, toast } from './ui.js';
+import { esc, norm } from './util.js';
+import { derived } from './state.js';
+import { audio, playList } from './player.js';
+
+const sc = 'https://soundcloud.com/';
+const lb = 'https://api.listenbrainz.org/1/';
+const accountKey = () => 'puro-music-services:' + (sync.user?.uid || 'guest');
+const action = (id, label) => `<button class="btn btn-soft sm" data-service="${id}">${label}</button>`;
+const link = (url, label) => `<a class="btn btn-soft sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+export function handleOf(value) {
+    const input = value.trim().replace(/^@/, '');
+    const match = input.match(/^(?:https:\/\/(?:(?:www|m)\.)?soundcloud\.com\/)?([a-z0-9_-]{1,100})\/?(?:[?#].*)?$/i);
+    if (!match) throw Error('Укажите ссылку на профиль SoundCloud или ник.');
+    return match[1].toLowerCase();
+}
+
+async function request(url, headers = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(url, { signal: controller.signal, credentials: 'omit', cache: 'no-store', redirect:'error', referrerPolicy:'no-referrer', headers });
+        if (!response.ok) throw Error(response.status === 404 ? 'Профиль не найден.' : response.status === 401 ? 'Проверьте токен ListenBrainz.' : 'Сервис вернул ошибку HTTP ' + response.status);
+        return await response.json();
+    } finally { clearTimeout(timeout); }
+}
+
+export async function soundcloudProfile(value, code) {
+    const slug = handleOf(value);
+    const data = await request(sc + 'oembed?format=json&url=' + encodeURIComponent(sc + slug));
+    const id = String(data.html || '').replace(/%2f/gi, '/').match(/api\.soundcloud\.com\/users\/(\d+)(?:[&"']|$)/)?.[1];
+    if (!id || !data.author_url || handleOf(data.author_url) !== slug) throw Error('Нужна страница пользователя SoundCloud.');
+    if (code && !String(data.description || '').includes(code)) throw Error('Код пока не виден в описании. Сохраните изменения в SoundCloud и повторите через несколько минут.');
+    return { slug, id, name: String(data.author_name || slug).slice(0,100), verified: !!code };
+}
+
+export async function listenBrainzUser(token) {
+    if (!token.trim()) throw Error('Введите токен ListenBrainz.');
+    const data = await request(lb + 'validate-token', { Authorization: 'Token ' + token.trim() });
+    if (!data.valid || !data.user_name) throw Error('Проверьте токен ListenBrainz.');
+    return String(data.user_name);
+}
+
+export function musicAccounts() {
+    const key = accountKey();
+    let accounts = {};
+    try { accounts = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+    const api = openModal({title:'Музыкальные сервисы', html:'', wide:true});
+    const body = api.el.querySelector('.modal-body');
+    body.classList.add('service-list');
+    const status = text => { body.querySelector('[role=status]').textContent = text; };
+    const persist = patch => {
+        if (key !== accountKey()) throw Error('Аккаунт изменился. Откройте окно заново.');
+        const next = {...accounts, ...patch};
+        localStorage.setItem(key, JSON.stringify(next));
+        accounts = next;
+        render();
+    };
+    function render() {
+        const profile = accounts.soundcloud;
+        const user = accounts.listenbrainz;
+        const url = profile ? sc + handleOf(profile.slug) : sc;
+        body.innerHTML = `<p>Подключения сохраняются на этом устройстве.</p>
+        <h3 class="sg-title">SoundCloud</h3>
+        ${profile ? `<p><b>${esc(profile.name)}</b> · @${esc(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
+        <div class="row-btns">${action('play','Слушать треки')}${link(url+'/likes','Лайки')}${link(url+'/sets','Плейлисты')}${link(url,'Профиль')}${profile.verified ? '' : action('proof','Подтвердить владение')}${action('unlink','Отвязать')}</div>` :
+        `<label class="field"><span>Публичный профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
+        <div class="row-btns">${action('connect','Добавить профиль')}</div>`}
+        <p>Публичные треки можно слушать здесь. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
+        <div class="row-btns">${link(sc+'you/library','Моя библиотека SoundCloud')}</div>
+        <div data-proof></div><div data-widget></div>
+        <h3 class="sg-title">ListenBrainz</h3>
+        ${user ? `<p>${esc(user)}</p><div class="row-btns">${action('history','Недавние прослушивания')}${action('forget','Отвязать')}</div>` :
+        `<p>Токен отправляется только в ListenBrainz для проверки и не сохраняется. После подключения доступна публичная история.</p>
+        <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
+        <div class="row-btns">${link('https://listenbrainz.org/settings/','Где взять токен')}${action('validate','Подключить')}</div>`}
+        <p role="status"></p><div data-results></div>`;
+    }
+    let busy = false, code;
+    body.addEventListener('click', async event => {
+        const button = event.target.closest('[data-service]');
+        if (!button || busy) return;
+        busy = true;
+        button.disabled = true;
+        status('Проверяю…');
+        try {
+            if (key !== accountKey()) { api.close(); return; }
+            const profile = accounts.soundcloud;
+            const results = body.querySelector('[data-results]');
+            switch (button.dataset.service) {
+                case 'connect':
+                    persist({soundcloud:await soundcloudProfile(body.querySelector('[data-slug]').value)});
+                    break;
+                case 'proof':
+                    code = 'Puro-' + crypto.randomUUID().slice(0, 13);
+                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><div class="row-btns">${link(sc+profile.slug,'Открыть профиль')}${action('check','Проверить код')}</div>`;
+                    break;
+                case 'check': {
+                    const found = await soundcloudProfile(profile.slug, code);
+                    if (found.id !== profile.id) throw Error('Профиль изменился. Добавьте его заново.');
+                    persist({soundcloud:found});
+                    toast('Профиль подтверждён. Код можно удалить.');
+                    break;
+                }
+                case 'unlink': persist({soundcloud:null}); break;
+                case 'play': {
+                    if (!/^\d+$/.test(profile.id)) throw Error('Добавьте профиль заново.');
+                    audio.pause();
+                    if (window.PuroNative?.showSoundCloud) window.PuroNative.showSoundCloud(profile.id);
+                    else {
+                        const frame = document.createElement('iframe');
+                        frame.title = 'SoundCloud';
+                        frame.style.cssText = 'border:0;width:100%;height:320px';
+                        frame.src = 'https://w.soundcloud.com/player/?visual=false&url=' + encodeURIComponent('https://api.soundcloud.com/users/' + profile.id);
+                        body.querySelector('[data-widget]').replaceChildren(frame);
+                        frame.scrollIntoView({block:'nearest'});
+                    }
+                    break;
+                }
+                case 'validate': {
+                    const field = body.querySelector('[data-token]');
+                    const pending = listenBrainzUser(field.value);
+                    field.value = '';
+                    persist({listenbrainz:await pending});
+                    break;
+                }
+                case 'forget': persist({listenbrainz:null}); break;
+                case 'history': {
+                    const response = await request(lb+'user/'+encodeURIComponent(accounts.listenbrainz)+'/listens?count=25');
+                    const rows = response.payload.listens.map(l => l.track_metadata);
+                    results.innerHTML = rows.map((m,i)=>`<button class="pl-pick" data-listen="${i}"><span><b>${esc(m.track_name)}</b><small>${esc(m.artist_name)}</small></span></button>`).join('') || '<p>История пока пуста.</p>';
+                    results.onclick = e => {
+                        const row = e.target.closest('[data-listen]');
+                        if (!row) return;
+                        const m = rows[+row.dataset.listen];
+                        const local = derived().all.find(t=>!t._audioMissing && norm(t.title)===norm(m.track_name) && norm(t.artist)===norm(m.artist_name));
+                        if (local) { api.close(); playList([local.id]); }
+                        else window.open(sc+'search/sounds?q='+encodeURIComponent(m.artist_name+' '+m.track_name),'_blank','noopener');
+                    };
+                    results.scrollIntoView({block:'start'});
+                    break;
+                }
+            }
+            status('');
+        } catch (e) {
+            status(e instanceof TypeError || e.name === 'AbortError' ? 'Не удалось связаться с сервисом. Проверьте сеть и повторите.' : e.message);
+            body.querySelector('[role=status]').scrollIntoView({block:'nearest'});
+        } finally { busy = false; button.disabled = false; }
+    });
+    render();
+}

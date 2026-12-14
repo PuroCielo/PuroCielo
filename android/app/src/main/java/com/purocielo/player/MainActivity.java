@@ -16,6 +16,12 @@ import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebChromeClient;
@@ -47,6 +53,12 @@ public class MainActivity extends Activity {
     static MainActivity instance;
 
     WebView web;
+    int safeTop = -1;
+    void publishInset() {
+        if (safeTop < 0) return;
+        web.evaluateJavascript("document.documentElement.style.setProperty('--android-top',(" +
+                safeTop + "/window.devicePixelRatio)+'px')", null);
+    }
     AppUpdates updates;
     SharedPreferences prefs;
     ValueCallback<Uri[]> fileChooserCallback;
@@ -58,10 +70,29 @@ public class MainActivity extends Activity {
         updates = new AppUpdates(this);
         prefs = getSharedPreferences("puro", MODE_PRIVATE);
         Window w = getWindow();
-        w.setStatusBarColor(0xFF111113); w.setNavigationBarColor(0xFF111113);
+        WindowCompat.setDecorFitsSystemWindows(w, false);
+        w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) w.setStatusBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams params = w.getAttributes();
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(params);
+        }
         web = new WebView(this);
         web.setBackgroundColor(0xFF111113);
-        setContentView(web);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            view.setPadding(bars.left, 0, bars.right, Math.max(bars.bottom, keyboard));
+            if (safeTop != bars.top) {
+                safeTop = bars.top;
+                publishInset();
+            }
+            return WindowInsetsCompat.CONSUMED;
+        });
+        setContentView(root);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -82,6 +113,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) { publishInset(); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
@@ -241,7 +273,42 @@ public class MainActivity extends Activity {
         if (id == null || !id.matches("u[0-9]+")) return;
         ui.post(() -> { if (!isDestroyed()) web.evaluateJavascript("window.__puroUpdateReply && window.__puroUpdateReply(" + JSONObject.quote(id) + "," + result.toString() + ")", null); });
     }
+    // Third-party pages must never inherit the library's JavascriptInterface.
+    private void showWidget(String id) {
+        if (isFinishing() || isDestroyed()) return;
+        WebView widget = new WebView(this);
+        widget.getSettings().setJavaScriptEnabled(true);
+        widget.getSettings().setDomStorageEnabled(true);
+        widget.getSettings().setAllowFileAccess(false);
+        widget.getSettings().setAllowContentAccess(false);
+        widget.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                if (!request.isForMainFrame()) return false;
+                Uri url = request.getUrl();
+                if ("https".equals(url.getScheme()) && "soundcloud.com".equals(url.getHost())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, url)); }
+                    catch (android.content.ActivityNotFoundException ignored) {}
+                }
+                return true;
+            }
+        });
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("SoundCloud").setView(widget).setNegativeButton(android.R.string.cancel, null).create();
+        dialog.setOnDismissListener(d -> widget.destroy());
+        dialog.show();
+        widget.loadUrl("https://w.soundcloud.com/player/?visual=false&url=" +
+                Uri.encode("https://api.soundcloud.com/users/" + id));
+    }
+
     class Bridge {
+        @JavascriptInterface public void showSoundCloud(String id) {
+            if (id != null && id.matches("[0-9]{1,20}")) ui.post(() -> showWidget(id));
+        }
+        @JavascriptInterface public void lightStatusBar(boolean light) {
+            ui.post(() -> {
+                if (!isDestroyed()) WindowCompat.getInsetsController(getWindow(), web).setAppearanceLightStatusBars(light);
+            });
+        }
         @JavascriptInterface public void checkUpdate(String id) { updates.check(value -> updateReply(id, value)); }
         @JavascriptInterface public void installUpdate(String id) { updates.install(value -> updateReply(id, value)); }
         @JavascriptInterface public void pickFolder() {

@@ -1032,3 +1032,19 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 @media (max-width: 560px) { .sm-form { grid-template-columns: minmax(0, 1fr); } }
 
 .modal-body textarea.input:not(.ly-area) { height: auto; min-height: 100px; padding: 12px 14px; resize: vertical; }
+
+/* Android reserves the sides and bottom natively. Keep backgrounds under the clock. */
+:root { --android-top: 0px; }
+#main { padding-top: calc(28px + var(--android-top)); }
+.sidebar { padding-top: calc(22px + var(--android-top)); }
+.np { padding-top: var(--android-top); }
+.modal-wrap { padding-top: calc(16px + var(--android-top)); }
+.hero { margin-top: calc(-28px - var(--android-top)); padding-top: calc(64px + var(--android-top)); }
+@media (max-width: 899px) {
+  #main { padding-top: calc(18px + var(--android-top)); }
+  .hero { margin-top: calc(-18px - var(--android-top)); padding-top: calc(28px + var(--android-top)); }
+}
+
+.service-list .row-btns { justify-content: flex-start; margin: 12px 0; }
+.service-list .sg-title { margin: 22px 0 10px; }
+.service-list [role=status]:not(:empty) { padding: 12px 0; }

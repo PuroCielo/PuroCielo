@@ -1046,6 +1046,22 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 @media (max-width: 560px) { .sm-form { grid-template-columns: minmax(0, 1fr); } }
 
 .modal-body textarea.input:not(.ly-area) { height: auto; min-height: 100px; padding: 12px 14px; resize: vertical; }
+
+/* Android reserves the sides and bottom natively. Keep backgrounds under the clock. */
+:root { --android-top: 0px; }
+#main { padding-top: calc(28px + var(--android-top)); }
+.sidebar { padding-top: calc(22px + var(--android-top)); }
+.np { padding-top: var(--android-top); }
+.modal-wrap { padding-top: calc(16px + var(--android-top)); }
+.hero { margin-top: calc(-28px - var(--android-top)); padding-top: calc(64px + var(--android-top)); }
+@media (max-width: 899px) {
+  #main { padding-top: calc(18px + var(--android-top)); }
+  .hero { margin-top: calc(-18px - var(--android-top)); padding-top: calc(28px + var(--android-top)); }
+}
+
+.service-list .row-btns { justify-content: flex-start; margin: 12px 0; }
+.service-list .sg-title { margin: 22px 0 10px; }
+.service-list [role=status]:not(:empty) { padding: 12px 0; }
 </style>
 </head>
 <body>
@@ -1274,6 +1290,7 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 };
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const music_accounts_js_1 = require("./music-accounts.js");
 const music_cache_js_1 = require("./music-cache.js");
 const library_extras_js_1 = require("./library-extras.js");
 const library_review_js_1 = require("./library-review.js");
@@ -1734,6 +1751,9 @@ function doAction(el, e) {
             (0, state_js_1.setSetting)('homeHidden', [...hid]);
             break;
         }
+        case 'music-accounts':
+            (0, music_accounts_js_1.musicAccounts)();
+            break;
         case 'diagnostics':
             (0, diagnostics_js_1.showDiagnostics)();
             break;
@@ -3404,7 +3424,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.18.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.19.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -6573,7 +6593,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.18.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.19.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7475,7 +7495,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.18.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.19.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -7739,6 +7759,195 @@ function dismissElement(el) {
         animation.finished.then(() => el.remove(), () => el.remove());
     else
         el.remove();
+}
+
+};
+defs["music-accounts.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.handleOf = handleOf;
+exports.soundcloudProfile = soundcloudProfile;
+exports.listenBrainzUser = listenBrainzUser;
+exports.musicAccounts = musicAccounts;
+const sync_js_1 = require("./sync.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+const state_js_1 = require("./state.js");
+const player_js_1 = require("./player.js");
+const sc = 'https://soundcloud.com/';
+const lb = 'https://api.listenbrainz.org/1/';
+const accountKey = () => 'puro-music-services:' + (sync_js_1.sync.user?.uid || 'guest');
+const action = (id, label) => `<button class="btn btn-soft sm" data-service="${id}">${label}</button>`;
+const link = (url, label) => `<a class="btn btn-soft sm" href="${(0, util_js_1.esc)(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+function handleOf(value) {
+    const input = value.trim().replace(/^@/, '');
+    const match = input.match(/^(?:https:\/\/(?:(?:www|m)\.)?soundcloud\.com\/)?([a-z0-9_-]{1,100})\/?(?:[?#].*)?$/i);
+    if (!match)
+        throw Error('Укажите ссылку на профиль SoundCloud или ник.');
+    return match[1].toLowerCase();
+}
+async function request(url, headers = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(url, { signal: controller.signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', headers });
+        if (!response.ok)
+            throw Error(response.status === 404 ? 'Профиль не найден.' : response.status === 401 ? 'Проверьте токен ListenBrainz.' : 'Сервис вернул ошибку HTTP ' + response.status);
+        return await response.json();
+    }
+    finally {
+        clearTimeout(timeout);
+    }
+}
+async function soundcloudProfile(value, code) {
+    const slug = handleOf(value);
+    const data = await request(sc + 'oembed?format=json&url=' + encodeURIComponent(sc + slug));
+    const id = String(data.html || '').replace(/%2f/gi, '/').match(/api\.soundcloud\.com\/users\/(\d+)(?:[&"']|$)/)?.[1];
+    if (!id || !data.author_url || handleOf(data.author_url) !== slug)
+        throw Error('Нужна страница пользователя SoundCloud.');
+    if (code && !String(data.description || '').includes(code))
+        throw Error('Код пока не виден в описании. Сохраните изменения в SoundCloud и повторите через несколько минут.');
+    return { slug, id, name: String(data.author_name || slug).slice(0, 100), verified: !!code };
+}
+async function listenBrainzUser(token) {
+    if (!token.trim())
+        throw Error('Введите токен ListenBrainz.');
+    const data = await request(lb + 'validate-token', { Authorization: 'Token ' + token.trim() });
+    if (!data.valid || !data.user_name)
+        throw Error('Проверьте токен ListenBrainz.');
+    return String(data.user_name);
+}
+function musicAccounts() {
+    const key = accountKey();
+    let accounts = {};
+    try {
+        accounts = JSON.parse(localStorage.getItem(key)) || {};
+    }
+    catch { }
+    const api = (0, ui_js_1.openModal)({ title: 'Музыкальные сервисы', html: '', wide: true });
+    const body = api.el.querySelector('.modal-body');
+    body.classList.add('service-list');
+    const status = text => { body.querySelector('[role=status]').textContent = text; };
+    const persist = patch => {
+        if (key !== accountKey())
+            throw Error('Аккаунт изменился. Откройте окно заново.');
+        const next = { ...accounts, ...patch };
+        localStorage.setItem(key, JSON.stringify(next));
+        accounts = next;
+        render();
+    };
+    function render() {
+        const profile = accounts.soundcloud;
+        const user = accounts.listenbrainz;
+        const url = profile ? sc + handleOf(profile.slug) : sc;
+        body.innerHTML = `<p>Подключения сохраняются на этом устройстве.</p>
+        <h3 class="sg-title">SoundCloud</h3>
+        ${profile ? `<p><b>${(0, util_js_1.esc)(profile.name)}</b> · @${(0, util_js_1.esc)(profile.slug)} · ${profile.verified ? 'Владение подтверждено' : 'Публичный профиль'}</p>
+        <div class="row-btns">${action('play', 'Слушать треки')}${link(url + '/likes', 'Лайки')}${link(url + '/sets', 'Плейлисты')}${link(url, 'Профиль')}${profile.verified ? '' : action('proof', 'Подтвердить владение')}${action('unlink', 'Отвязать')}</div>` :
+            `<label class="field"><span>Публичный профиль или ник</span><input class="input" data-slug placeholder="https://soundcloud.com/…" autocomplete="off"></label>
+        <div class="row-btns">${action('connect', 'Добавить профиль')}</div>`}
+        <p>Публичные треки можно слушать здесь. Личные лайки и закрытые плейлисты доступны через вход на сайте SoundCloud.</p>
+        <div class="row-btns">${link(sc + 'you/library', 'Моя библиотека SoundCloud')}</div>
+        <div data-proof></div><div data-widget></div>
+        <h3 class="sg-title">ListenBrainz</h3>
+        ${user ? `<p>${(0, util_js_1.esc)(user)}</p><div class="row-btns">${action('history', 'Недавние прослушивания')}${action('forget', 'Отвязать')}</div>` :
+            `<p>Токен отправляется только в ListenBrainz для проверки и не сохраняется. После подключения доступна публичная история.</p>
+        <label class="field"><span>Токен ListenBrainz</span><input class="input" type="password" autocomplete="off" data-token></label>
+        <div class="row-btns">${link('https://listenbrainz.org/settings/', 'Где взять токен')}${action('validate', 'Подключить')}</div>`}
+        <p role="status"></p><div data-results></div>`;
+    }
+    let busy = false, code;
+    body.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-service]');
+        if (!button || busy)
+            return;
+        busy = true;
+        button.disabled = true;
+        status('Проверяю…');
+        try {
+            if (key !== accountKey()) {
+                api.close();
+                return;
+            }
+            const profile = accounts.soundcloud;
+            const results = body.querySelector('[data-results]');
+            switch (button.dataset.service) {
+                case 'connect':
+                    persist({ soundcloud: await soundcloudProfile(body.querySelector('[data-slug]').value) });
+                    break;
+                case 'proof':
+                    code = 'Puro-' + crypto.randomUUID().slice(0, 13);
+                    body.querySelector('[data-proof]').innerHTML = `<p>Временно добавьте этот код в описание своего профиля SoundCloud. После проверки его можно удалить.</p><input class="input" readonly value="${code}"><div class="row-btns">${link(sc + profile.slug, 'Открыть профиль')}${action('check', 'Проверить код')}</div>`;
+                    break;
+                case 'check': {
+                    const found = await soundcloudProfile(profile.slug, code);
+                    if (found.id !== profile.id)
+                        throw Error('Профиль изменился. Добавьте его заново.');
+                    persist({ soundcloud: found });
+                    (0, ui_js_1.toast)('Профиль подтверждён. Код можно удалить.');
+                    break;
+                }
+                case 'unlink':
+                    persist({ soundcloud: null });
+                    break;
+                case 'play': {
+                    if (!/^\d+$/.test(profile.id))
+                        throw Error('Добавьте профиль заново.');
+                    player_js_1.audio.pause();
+                    if (window.PuroNative?.showSoundCloud)
+                        window.PuroNative.showSoundCloud(profile.id);
+                    else {
+                        const frame = document.createElement('iframe');
+                        frame.title = 'SoundCloud';
+                        frame.style.cssText = 'border:0;width:100%;height:320px';
+                        frame.src = 'https://w.soundcloud.com/player/?visual=false&url=' + encodeURIComponent('https://api.soundcloud.com/users/' + profile.id);
+                        body.querySelector('[data-widget]').replaceChildren(frame);
+                        frame.scrollIntoView({ block: 'nearest' });
+                    }
+                    break;
+                }
+                case 'validate': {
+                    const field = body.querySelector('[data-token]');
+                    const pending = listenBrainzUser(field.value);
+                    field.value = '';
+                    persist({ listenbrainz: await pending });
+                    break;
+                }
+                case 'forget':
+                    persist({ listenbrainz: null });
+                    break;
+                case 'history': {
+                    const response = await request(lb + 'user/' + encodeURIComponent(accounts.listenbrainz) + '/listens?count=25');
+                    const rows = response.payload.listens.map(l => l.track_metadata);
+                    results.innerHTML = rows.map((m, i) => `<button class="pl-pick" data-listen="${i}"><span><b>${(0, util_js_1.esc)(m.track_name)}</b><small>${(0, util_js_1.esc)(m.artist_name)}</small></span></button>`).join('') || '<p>История пока пуста.</p>';
+                    results.onclick = e => {
+                        const row = e.target.closest('[data-listen]');
+                        if (!row)
+                            return;
+                        const m = rows[+row.dataset.listen];
+                        const local = (0, state_js_1.derived)().all.find(t => !t._audioMissing && (0, util_js_1.norm)(t.title) === (0, util_js_1.norm)(m.track_name) && (0, util_js_1.norm)(t.artist) === (0, util_js_1.norm)(m.artist_name));
+                        if (local) {
+                            api.close();
+                            (0, player_js_1.playList)([local.id]);
+                        }
+                        else
+                            window.open(sc + 'search/sounds?q=' + encodeURIComponent(m.artist_name + ' ' + m.track_name), '_blank', 'noopener');
+                    };
+                    results.scrollIntoView({ block: 'start' });
+                    break;
+                }
+            }
+            status('');
+        }
+        catch (e) {
+            status(e instanceof TypeError || e.name === 'AbortError' ? 'Не удалось связаться с сервисом. Проверьте сеть и повторите.' : e.message);
+            body.querySelector('[role=status]').scrollIntoView({ block: 'nearest' });
+        }
+        finally {
+            busy = false;
+            button.disabled = false;
+        }
+    });
+    render();
 }
 
 };
@@ -10097,7 +10306,7 @@ function onUser(user) {
         return;
     }
     uidNow = user.uid;
-    set({ status: 'in', user: { email: user.email || '', name: user.displayName || '' }, lastAt: readMeta(user.uid).at || 0 });
+    set({ status: 'in', user: { uid: user.uid, email: user.email || '', name: user.displayName || '' }, lastAt: readMeta(user.uid).at || 0 });
     reconcile();
     // изменения с другого устройства приходят сразу
     unsub = F.onSnapshot(F.doc(db, 'sync', user.uid), s => {
@@ -11038,6 +11247,7 @@ function applyTheme(t = state_js_1.state.theme, origin = null) {
         committed = true;
         state_js_1.state.theme = theme;
         root.dataset.theme = theme;
+        window.PuroNative?.lightStatusBar?.(theme === 'light');
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#09090B' : '#F5F5F7');
         (0, state_js_1.save)();
         (0, state_js_1.emit)('theme');
@@ -12280,6 +12490,7 @@ function profileView() {
     <div class="profile-body">
       <div class="profile-avatar">${(0, exports.avatarHTML)('xl')}</div>
       <div class="profile-id"><h1>${(0, util_js_1.esc)(p.name)}<button class="icon-btn sm pe-edit" data-action="edit-name" aria-label="Изменить имя" title="Изменить имя">${(0, icons_js_1.icon)('edit')}</button></h1><p class="handle">@${(0, util_js_1.esc)(p.username)}<button class="icon-btn sm pe-edit" data-action="edit-user" aria-label="Изменить ник" title="Изменить ник">${(0, icons_js_1.icon)('edit')}</button></p></div>
+      <button class="btn btn-soft sm" data-action="music-accounts">Музыкальные сервисы</button>
       <div class="stats">
         <div><b>${d.all.length}</b><span>песен</span></div><div><b>${d.albums.length + d.singles.length}</b><span>релизов</span></div>
         <div><b>${d.artistList.length}</b><span>артистов</span></div><div><b>${state_js_1.state.likes.size}</b><span>нравится</span></div><div><b>${state_js_1.state.playlists.length}</b><span>плейлистов</span></div>
@@ -12306,6 +12517,7 @@ function settingsView() {
     const sleepCur = player_js_1.sleepState.endOfTrack ? 'track' : player_js_1.sleepState.until ? Math.round((player_js_1.sleepState.until - Date.now()) / 60000 / 15) * 15 : 0;
     return `<div class="settings-page"><header class="page-head"><div><h1>Настройки</h1><p class="page-sub">Подстройте плеер под себя</p></div></header>
       ${accountSection()}
+      <div class="settings">${srow('Музыкальные сервисы', 'SoundCloud · ListenBrainz', '<button class="btn btn-soft sm" data-action="music-accounts">Открыть</button>')}</div>
       <h2 class="sg-title">Внешний вид</h2>
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state_js_1.state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${(0, icons_js_1.icon)('moon')}Тёмная</button><button class="${state_js_1.state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${(0, icons_js_1.icon)('sun')}Светлая</button></div>`)}
@@ -12364,7 +12576,7 @@ function settingsView() {
         ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
         ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.18.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.19.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}

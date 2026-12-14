@@ -255,7 +255,7 @@ function onUser(user) {
         return;
     }
     uidNow = user.uid;
-    set({ status: 'in', user: { email: user.email || '', name: user.displayName || '' }, lastAt: readMeta(user.uid).at || 0 });
+    set({ status: 'in', user: { uid: user.uid, email: user.email || '', name: user.displayName || '' }, lastAt: readMeta(user.uid).at || 0 });
     reconcile();
     // изменения с другого устройства приходят сразу
     unsub = F.onSnapshot(F.doc(db, 'sync', user.uid), s => { if (!applying && s.exists() && s.data().device !== DEVICE)
