@@ -20,6 +20,10 @@ export function applyTheme(t = state.theme, origin = null) {
     const commit = () => {
         if (id !== sequence || committed) return;
         committed = true;
+        if (theme === 'light' && state.settings.palette === 'amoled') {
+            state.settings.palette = 'classic';
+            root.dataset.palette = 'classic';
+        }
         state.theme = theme;
         root.dataset.theme = theme;
         window.PuroNative?.lightStatusBar?.(theme === 'light');
@@ -91,6 +95,10 @@ export function toggleTheme(origin) {
 export function applySettings() {
     const r = document.documentElement, s = state.settings;
     r.dataset.accent = 'white';
+    r.dataset.palette = s.palette || 'classic';
+    r.dataset.frame = s.avatarFrame || 'plain';
+    r.classList.toggle('vinyl', !!s.vinyl);
+    r.classList.toggle('profile-motion', !!s.profileMotion);
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;
     r.dataset.corners = s.corners;

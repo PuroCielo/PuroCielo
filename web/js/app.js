@@ -427,6 +427,18 @@ function doAction(el, e) {
             setSongSort('added');
             location.hash = '#/library/songs';
             break;
+        case 'edit-home':
+            location.hash = '#/settings';
+            requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.home-order')?.previousElementSibling?.scrollIntoView({block:'start'})));
+            break;
+        case 'share-recap': {
+            const text = el.closest('.puro-recap').querySelector('.recap-copy').innerText;
+            if (window.PuroNative?.shareRecap) window.PuroNative.shareRecap(text);
+            else if (navigator.share) navigator.share({text}).catch(err => { if(err.name !== 'AbortError') toast('Не удалось поделиться','warn'); });
+            else if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => toast('Итоги скопированы'), () => window.prompt('Скопируйте итоги',text));
+            else window.prompt('Скопируйте итоги', text);
+            break;
+        }
         case 'home-move': {
             const o = homeOrder(), i = o.indexOf(d.k), j = i + (+d.d);
             if (i < 0 || j < 0 || j >= o.length)
@@ -464,6 +476,7 @@ function doAction(el, e) {
             render({ keepScroll: true });
             break;
         case 'set-setting':
+            if (d.k === 'palette' && d.v === 'amoled' && state.theme !== 'dark') applyTheme('dark');
             setSetting(d.k, d.k === 'speed' || d.k === 'transition' ? parseFloat(d.v) : d.v);
             break;
         case 'toggle-setting':
@@ -1105,7 +1118,7 @@ on('settings', k => {
     }
     if (k === 'speed' || k === 'all')
         setSpeed(state.settings.speed);
-    if (['all', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame', 'profileMotion', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 on('sleep', () => { if (['profile', 'settings'].includes(route().name))

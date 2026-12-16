@@ -55,6 +55,7 @@ public class MusicService extends Service {
                 .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Далее", action("next", 3)).build())
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
         startForeground(7, b.build());
+        PlaybackWidget.update(this, title, artist, playing);
         if (!playing) stopForeground(STOP_FOREGROUND_DETACH);
         return START_NOT_STICKY;
     }

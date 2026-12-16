@@ -236,7 +236,7 @@ export function homeView() {
         playlists: () => block(mode, 'Плейлисты', { cards: [likedCard(), ...state.playlists.map(playlistCard), newPlaylistCard()], rows: [likedRow(), ...state.playlists.map(playlistRow), newPlaylistRow()], href: '#/library/playlists', railMax: 14, gridMax: 18, listMax: 8 }),
         artists: () => artists.length ? block(mode, 'Артисты', { cards: artists.map(a => artistCard(a)), rows: artists.map(artistRow), href: '#/library/artists' }) : '',
     };
-    return pageHead('Главная', greeting(), viewSwitch(mode)) + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
+    return pageHead('Главная', greeting(), viewSwitch(mode) + `<button class="icon-btn" data-action="edit-home" aria-label="Настроить главную" title="Настроить главную">${icon('edit')}</button>`) + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
 }
 const TABS = [['media', 'Медиатека'], ['albums', 'Альбомы'], ['singles', 'Синглы'], ['playlists', 'Плейлисты'], ['artists', 'Артисты'], ['songs', 'Песни']];
 export let songSort = 'title';
@@ -458,6 +458,12 @@ export function statsView(period = 'month') {
     if (!plays)
         return h + `<div class="empty compact"><div class="empty-icon">${icon('chart')}</div><h2>Пока нечего считать</h2><p>Прослушивание засчитывается после 30 секунд песни. Послушайте музыку — итоги появятся здесь.</p></div>`;
     const mins = Math.round(secs / 60);
+    const lead = topTracks[0]?.[0];
+    h += `<section class="puro-recap"><div class="recap-copy"><div>Puro Cielo · ${esc(per[1])}</div>
+        <strong>${mins} ${isEn() ? 'min' : 'мин'}</strong>
+        <p>${isEn() ? plays + ' plays · ' + art.size + ' artists' : plural(plays, ['прослушивание','прослушивания','прослушиваний']) + ' · ' + plural(art.size, ['артист','артиста','артистов'])}</p>
+        ${lead ? `<b>№ 1 · ${esc(lead.artist)} — ${esc(lead.title)}</b>` : ''}</div>
+        <button class="btn btn-glass sm" data-action="share-recap">Поделиться итогами</button></section>`;
     h += `<div class="stats-kpis"><div class="kpi"><b>${mins < 600 ? mins + ' мин' : Math.round(mins / 60) + ' ч'}</b><span>музыки</span></div><div class="kpi"><b>${plays}</b><span>прослушиваний</span></div><div class="kpi"><b>${counts.size}</b><span>разных песен</span></div><div class="kpi"><b>${art.size}</b><span>артистов</span></div></div>`;
     if (topArtists.length)
         h += `<section class="section"><div class="section-head"><h2>Любимые артисты</h2></div><div class="stats-artists">${topArtists.map(([a, n], i) => `<a class="stats-artist" href="#/artist/${enc(artistKey(a))}"><span class="rank">${i + 1}</span><span class="name">${esc(a)}</span><span class="n">${plural(n, ['раз', 'раза', 'раз'])}</span></a>`).join('')}</div></section>`;
@@ -552,6 +558,9 @@ export function settingsView() {
       <h2 class="sg-title">Внешний вид</h2>
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${icon('moon')}Тёмная</button><button class="${state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${icon('sun')}Светлая</button></div>`)}
+        <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic','Puro'],['aurora','Aurora'],['midnight','Midnight'],['sunset','Sunset'],['ocean','Ocean'],['sakura','Sakura'],['amoled','AMOLED']].map(([key,label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette===key}"><i></i>${label}</button>`).join('')}</div></div>
+        ${srow('Движение баннера', 'Мягкое движение в шапке профиля.', sw('profileMotion', s.profileMotion))}
+        ${srow('Рамка аватара', '', seg('avatarFrame', [['plain','Нет'],['halo','Сияние'],['ring','Кольцо']], s.avatarFrame))}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', viewSwitch(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
         ${srow('Плотность списков', 'Компактный режим вмещает больше строк.', seg('density', [['cozy', 'Свободно'], ['compact', 'Компактно']], s.density))}

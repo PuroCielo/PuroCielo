@@ -567,6 +567,23 @@ function doAction(el, e) {
             (0, views_js_1.setSongSort)('added');
             location.hash = '#/library/songs';
             break;
+        case 'edit-home':
+            location.hash = '#/settings';
+            requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.home-order')?.previousElementSibling?.scrollIntoView({ block: 'start' })));
+            break;
+        case 'share-recap': {
+            const text = el.closest('.puro-recap').querySelector('.recap-copy').innerText;
+            if (window.PuroNative?.shareRecap)
+                window.PuroNative.shareRecap(text);
+            else if (navigator.share)
+                navigator.share({ text }).catch(err => { if (err.name !== 'AbortError')
+                    (0, ui_js_1.toast)('Не удалось поделиться', 'warn'); });
+            else if (navigator.clipboard?.writeText)
+                navigator.clipboard.writeText(text).then(() => (0, ui_js_1.toast)('Итоги скопированы'), () => window.prompt('Скопируйте итоги', text));
+            else
+                window.prompt('Скопируйте итоги', text);
+            break;
+        }
         case 'home-move': {
             const o = (0, views_js_1.homeOrder)(), i = o.indexOf(d.k), j = i + (+d.d);
             if (i < 0 || j < 0 || j >= o.length)
@@ -634,6 +651,8 @@ function doAction(el, e) {
             render({ keepScroll: true });
             break;
         case 'set-setting':
+            if (d.k === 'palette' && d.v === 'amoled' && state_js_1.state.theme !== 'dark')
+                (0, theme_js_1.applyTheme)('dark');
             (0, state_js_1.setSetting)(d.k, d.k === 'speed' || d.k === 'transition' ? parseFloat(d.v) : d.v);
             break;
         case 'toggle-setting':
@@ -1317,7 +1336,7 @@ addEventListener('drop', async (e) => {
     }
     if (k === 'speed' || k === 'all')
         (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
-    if (['all', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame', 'profileMotion', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 (0, state_js_1.on)('sleep', () => {
@@ -2545,6 +2564,10 @@ exports.getLang = getLang;
 const isEn = () => lang === 'en';
 exports.isEn = isEn;
 const D = {
+    'Виниловая пластинка': 'Vinyl record', 'Настроить главную': 'Customize home',
+    'Палитра': 'Palette', 'Рамка аватара': 'Avatar frame', 'Сияние': 'Glow', 'Кольцо': 'Ring',
+    'Движение баннера': 'Banner motion', 'Мягкое движение в шапке профиля.': 'Subtle movement in your profile header.',
+    'Поделиться итогами': 'Share highlights', 'Итоги скопированы': 'Highlights copied', 'Не удалось поделиться': 'Could not share',
     'Послушать позже': 'Listen later',
     'История очереди': 'Queue history',
     'Скачанная музыка': 'Downloaded music',
@@ -7914,8 +7937,19 @@ function openNP(pane) {
         setPane(pane);
     else
         setPane(isDesktop() ? np.dataset.pane : 'player'); // на телефоне плеер открывается с обложки
+    const miniRect = (0, util_js_1.$)('#mini-open').getBoundingClientRect();
+    const expand = !npOpen && miniRect.width && state_js_1.state.settings.anim && !state_js_1.state.settings.ecoMode &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches && np.animate;
+    if (expand)
+        np.classList.add('from-mini');
     npOpen = true;
     np.classList.add('open');
+    if (expand) {
+        const { top, left, bottom, right } = miniRect;
+        const start = 'inset(' + [top, innerWidth - right, innerHeight - bottom, left].map(n => Math.max(n, 0) + 'px').join(' ') + ' round 24px)';
+        const reveal = np.animate([{ clipPath: start }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { id: 'puro-expand', duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        reveal.onfinish = reveal.oncancel = () => np.classList.remove('from-mini');
+    }
     np.setAttribute('aria-hidden', 'false');
     document.body.classList.add('np-open');
     readAccent();
@@ -7929,7 +7963,8 @@ function closeNP() {
     if (!npOpen)
         return false;
     npOpen = false;
-    np.classList.remove('open');
+    np.getAnimations?.().filter(a => a.id === 'puro-expand').forEach(a => a.cancel());
+    np.classList.remove('open', 'from-mini');
     np.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('np-open');
     return true;
@@ -8045,7 +8080,11 @@ function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{ icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [
+            { icon: 'disc', label: 'Виниловая пластинка', checked: !!state_js_1.state.settings.vinyl,
+                onClick: () => (0, state_js_1.setSetting)('vinyl', !state_js_1.state.settings.vinyl) },
+            { icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }
+        ];
         if ((0, translate_js_1.canTranslate)(t.lyrics))
             extra.push({ icon: 'translate', label: state_js_1.state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state_js_1.state.settings.lyTranslate = !state_js_1.state.settings.lyTranslate;
@@ -11057,6 +11096,7 @@ const db_js_1 = require("./db.js");
 const track_identity_js_1 = require("./track-identity.js");
 const LS = 'puro.state.v1';
 exports.DEFAULT_SETTINGS = {
+    vinyl: false, palette: 'classic', profileMotion: true, avatarFrame: 'plain',
     accent: 'white', // white | gold | rose | sky | mint | violet
     cardSize: 'm', // s | m | l
     homeView: 'rail', // rail | grid | list
@@ -12710,6 +12750,10 @@ function applyTheme(t = state_js_1.state.theme, origin = null) {
         if (id !== sequence || committed)
             return;
         committed = true;
+        if (theme === 'light' && state_js_1.state.settings.palette === 'amoled') {
+            state_js_1.state.settings.palette = 'classic';
+            root.dataset.palette = 'classic';
+        }
         state_js_1.state.theme = theme;
         root.dataset.theme = theme;
         window.PuroNative?.lightStatusBar?.(theme === 'light');
@@ -12796,6 +12840,10 @@ function toggleTheme(origin) {
 function applySettings() {
     const r = document.documentElement, s = state_js_1.state.settings;
     r.dataset.accent = 'white';
+    r.dataset.palette = s.palette || 'classic';
+    r.dataset.frame = s.avatarFrame || 'plain';
+    r.classList.toggle('vinyl', !!s.vinyl);
+    r.classList.toggle('profile-motion', !!s.profileMotion);
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;
     r.dataset.corners = s.corners;
@@ -13114,7 +13162,7 @@ function openMenu(anchor, items, { x, y } = {}) {
     el.setAttribute('role', 'menu');
     el.innerHTML = items.map((it, i) => it.sep
         ? '<div class="menu-sep"></div>'
-        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="menuitem" data-mi="${i}">${it.icon ? (0, icons_js_1.icon)(it.icon) : '<span class="ic"></span>'}<span>${(0, util_js_1.esc)(it.label)}</span></button>`).join('');
+        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="${typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem'}" ${typeof it.checked === 'boolean' ? `aria-checked="${it.checked}"` : ''} data-mi="${i}">${it.icon ? (0, icons_js_1.icon)(it.icon) : '<span class="ic"></span>'}<span>${(0, util_js_1.esc)(it.label)}</span></button>`).join('');
     root.appendChild(el);
     menuEl = el;
     const r = anchor ? anchor.getBoundingClientRect() : { left: x, right: x, top: y, bottom: y, width: 0 };
@@ -13675,7 +13723,7 @@ function homeView() {
         playlists: () => block(mode, 'Плейлисты', { cards: [likedCard(), ...state_js_1.state.playlists.map(playlistCard), newPlaylistCard()], rows: [likedRow(), ...state_js_1.state.playlists.map(playlistRow), newPlaylistRow()], href: '#/library/playlists', railMax: 14, gridMax: 18, listMax: 8 }),
         artists: () => artists.length ? block(mode, 'Артисты', { cards: artists.map(a => artistCard(a)), rows: artists.map(artistRow), href: '#/library/artists' }) : '',
     };
-    return pageHead('Главная', greeting(), (0, exports.viewSwitch)(mode)) + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
+    return pageHead('Главная', greeting(), (0, exports.viewSwitch)(mode) + `<button class="icon-btn" data-action="edit-home" aria-label="Настроить главную" title="Настроить главную">${(0, icons_js_1.icon)('edit')}</button>`) + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
 }
 const TABS = [['media', 'Медиатека'], ['albums', 'Альбомы'], ['singles', 'Синглы'], ['playlists', 'Плейлисты'], ['artists', 'Артисты'], ['songs', 'Песни']];
 exports.songSort = 'title';
@@ -13898,6 +13946,12 @@ function statsView(period = 'month') {
     if (!plays)
         return h + `<div class="empty compact"><div class="empty-icon">${(0, icons_js_1.icon)('chart')}</div><h2>Пока нечего считать</h2><p>Прослушивание засчитывается после 30 секунд песни. Послушайте музыку — итоги появятся здесь.</p></div>`;
     const mins = Math.round(secs / 60);
+    const lead = topTracks[0]?.[0];
+    h += `<section class="puro-recap"><div class="recap-copy"><div>Puro Cielo · ${(0, util_js_1.esc)(per[1])}</div>
+        <strong>${mins} ${(0, i18n_js_1.isEn)() ? 'min' : 'мин'}</strong>
+        <p>${(0, i18n_js_1.isEn)() ? plays + ' plays · ' + art.size + ' artists' : (0, util_js_1.plural)(plays, ['прослушивание', 'прослушивания', 'прослушиваний']) + ' · ' + (0, util_js_1.plural)(art.size, ['артист', 'артиста', 'артистов'])}</p>
+        ${lead ? `<b>№ 1 · ${(0, util_js_1.esc)(lead.artist)} — ${(0, util_js_1.esc)(lead.title)}</b>` : ''}</div>
+        <button class="btn btn-glass sm" data-action="share-recap">Поделиться итогами</button></section>`;
     h += `<div class="stats-kpis"><div class="kpi"><b>${mins < 600 ? mins + ' мин' : Math.round(mins / 60) + ' ч'}</b><span>музыки</span></div><div class="kpi"><b>${plays}</b><span>прослушиваний</span></div><div class="kpi"><b>${counts.size}</b><span>разных песен</span></div><div class="kpi"><b>${art.size}</b><span>артистов</span></div></div>`;
     if (topArtists.length)
         h += `<section class="section"><div class="section-head"><h2>Любимые артисты</h2></div><div class="stats-artists">${topArtists.map(([a, n], i) => `<a class="stats-artist" href="#/artist/${(0, util_js_1.enc)((0, artists_js_1.artistKey)(a))}"><span class="rank">${i + 1}</span><span class="name">${(0, util_js_1.esc)(a)}</span><span class="n">${(0, util_js_1.plural)(n, ['раз', 'раза', 'раз'])}</span></a>`).join('')}</div></section>`;
@@ -13992,6 +14046,9 @@ function settingsView() {
       <h2 class="sg-title">Внешний вид</h2>
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state_js_1.state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${(0, icons_js_1.icon)('moon')}Тёмная</button><button class="${state_js_1.state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${(0, icons_js_1.icon)('sun')}Светлая</button></div>`)}
+        <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic', 'Puro'], ['aurora', 'Aurora'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['sakura', 'Sakura'], ['amoled', 'AMOLED']].map(([key, label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette === key}"><i></i>${label}</button>`).join('')}</div></div>
+        ${srow('Движение баннера', 'Мягкое движение в шапке профиля.', sw('profileMotion', s.profileMotion))}
+        ${srow('Рамка аватара', '', seg('avatarFrame', [['plain', 'Нет'], ['halo', 'Сияние'], ['ring', 'Кольцо']], s.avatarFrame))}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', (0, exports.viewSwitch)(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
         ${srow('Плотность списков', 'Компактный режим вмещает больше строк.', seg('density', [['cozy', 'Свободно'], ['compact', 'Компактно']], s.density))}

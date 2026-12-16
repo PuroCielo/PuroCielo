@@ -3,7 +3,7 @@ import { loadTiming, lyricTime, audioTime, openLyricsTiming } from './lyrics-tim
 import { alignmentProgress, canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
 import { cachedTranslation, canTranslate, loadTranslation } from './translate.js';
 import { P, audio, clearUpcoming, current, cycleRepeat, getAnalyser, isPlaying, next, playTrackInQueue, prev, removeFromQueue, seek, setVolume, toggle, toggleMute, toggleShuffle } from './player.js';
-import { derived, emit, getTrack, hasOwnCover, on, save, setTrackCover, state, toggleLike } from './state.js';
+import { derived, emit, getTrack, setSetting, hasOwnCover, on, save, setTrackCover, state, toggleLike } from './state.js';
 import { ensureLyrics, isFoundOnline, rawLyrics, rejectLyrics, setManualLyrics } from './lyrics-auto.js';
 import { openMenu, openModal, pickImage, toast } from './ui.js';
 import { icon } from './icons.js';
@@ -475,8 +475,19 @@ export function openNP(pane) {
         setPane(pane);
     else
         setPane(isDesktop() ? np.dataset.pane : 'player'); // на телефоне плеер открывается с обложки
+    const miniRect = $('#mini-open').getBoundingClientRect();
+    const expand = !npOpen && miniRect.width && state.settings.anim && !state.settings.ecoMode &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches && np.animate;
+    if (expand) np.classList.add('from-mini');
     npOpen = true;
     np.classList.add('open');
+    if (expand) {
+        const {top, left, bottom, right} = miniRect;
+        const start = 'inset(' + [top, innerWidth-right, innerHeight-bottom, left].map(n => Math.max(n,0)+'px').join(' ') + ' round 24px)';
+        const reveal = np.animate([{clipPath:start}, {clipPath:'inset(0px 0px 0px 0px round 0px)'}],
+            { id:'puro-expand', duration: 450, easing:'cubic-bezier(.2,.8,.2,1)' });
+        reveal.onfinish = reveal.oncancel = () => np.classList.remove('from-mini');
+    }
     np.setAttribute('aria-hidden', 'false');
     document.body.classList.add('np-open');
     readAccent();
@@ -490,7 +501,8 @@ export function closeNP() {
     if (!npOpen)
         return false;
     npOpen = false;
-    np.classList.remove('open');
+    np.getAnimations?.().filter(a => a.id === 'puro-expand').forEach(a => a.cancel());
+    np.classList.remove('open', 'from-mini');
     np.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('np-open');
     return true;
@@ -595,7 +607,10 @@ export function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [
+            { icon: 'disc', label: 'Виниловая пластинка', checked: !!state.settings.vinyl,
+              onClick: () => setSetting('vinyl', !state.settings.vinyl) },
+            {icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
         if (canTranslate(t.lyrics))
             extra.push({ icon: 'translate', label: state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state.settings.lyTranslate = !state.settings.lyTranslate;

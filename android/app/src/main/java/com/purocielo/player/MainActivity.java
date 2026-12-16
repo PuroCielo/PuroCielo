@@ -301,6 +301,13 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface public void shareRecap(String text) {
+            if (text == null || text.length() > 4096) return;
+            ui.post(() -> {
+                Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(share, "Поделиться итогами"));
+            });
+        }
         @JavascriptInterface public void showSoundCloud(String id) {
             if (id != null && id.matches("[0-9]{1,20}")) ui.post(() -> showWidget(id));
         }
@@ -410,7 +417,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (fileChooserCallback != null) { fileChooserCallback.onReceiveValue(null); fileChooserCallback = null; }
-        if (instance == this) instance = null;
+        if (instance == this) {
+            instance = null;
+            PlaybackWidget.update(this, null, "Открыть плеер", false);
+        }
         super.onDestroy();
     }
 }
