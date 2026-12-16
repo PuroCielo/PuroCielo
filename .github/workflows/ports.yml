@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['ports/**', '.github/workflows/ports.yml']
+    paths: ['ports/*.cjs', '.github/workflows/ports.yml']
 permissions:
   contents: read
 jobs:
@@ -13,8 +13,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: linux, arch: x64 }
-          - { os: macos-latest, target: mac, arch: arm64 }
-          - { os: macos-latest, target: mac, arch: x64 }
+          - { os: macos-15, target: mac, arch: arm64 }
+          - { os: macos-15, target: mac, arch: x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -34,7 +34,7 @@ jobs:
             ports/stage/dist/*.AppImage
             ports/stage/dist/*.zip
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +45,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx cap add ios --packagemanager SPM
+          node ../ios.cjs
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build MARKETING_VERSION="$(node -p "require('./package.json').version")" CODE_SIGNING_ALLOWED=NO build
           ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/App.app PuroCielo-Simulator.zip
       - uses: actions/upload-artifact@v4
