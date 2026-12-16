@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/checks.yml', 'worker/**']
+    paths: ['.github/workflows/checks.yml', 'worker/**', 'android/**']
 permissions:
   contents: read
 jobs:

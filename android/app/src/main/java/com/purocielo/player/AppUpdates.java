@@ -3,6 +3,8 @@ package com.purocielo.player;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
@@ -23,6 +25,11 @@ final class AppUpdates {
         if (!v.matches("[0-9]{1,3}\\.[0-9]{1,2}\\.[0-9]{1,2}")) return -1;
         String[] parts = v.split("\\.");
         return Integer.parseInt(parts[0]) * 10000 + Integer.parseInt(parts[1]) * 100 + Integer.parseInt(parts[2]);
+    }
+    // GET_SIGNATURES is available on API 26+ and this app uses a single fixed signer.
+    static boolean sameSigner(Signature[] installed, Signature[] candidate) {
+        return installed != null && candidate != null && installed.length == 1
+                && candidate.length == 1 && installed[0] != null && installed[0].equals(candidate[0]);
     }
     static boolean allowed(URL url) {
         String h = url.getHost();
@@ -84,8 +91,12 @@ final class AppUpdates {
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(partial)) {byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){size+=n;if(size>expected)throw new IOException("Неверный размер обновления");hash.update(b,0,n);out.write(b,0,n);}}finally{c.disconnect();}
                 StringBuilder hex=new StringBuilder();for(byte b:hash.digest())hex.append(String.format("%02x",b&255));
                 if(size!=expected||!hex.toString().equals(release.getString("digest")))throw new IOException("Проверка обновления не пройдена");
-                PackageInfo info=activity.getPackageManager().getPackageArchiveInfo(partial.getAbsolutePath(),0);
+                PackageManager pm=activity.getPackageManager();
+                PackageInfo installed=pm.getPackageInfo(activity.getPackageName(),PackageManager.GET_SIGNATURES);
+                PackageInfo info=pm.getPackageArchiveInfo(partial.getAbsolutePath(),PackageManager.GET_SIGNATURES);
                 if(info==null||!activity.getPackageName().equals(info.packageName)||!release.getString("version").equals(info.versionName))throw new IOException("Неверный пакет обновления");
+                if(info.versionCode<=installed.versionCode)throw new IOException("Версия обновления не новее установленной");
+                if(!sameSigner(installed.signatures,info.signatures))throw new IOException("Подпись APK отличается. Установка остановлена. Сохраните резервную копию и исходные треки.");
                 if(apk.exists()&&!apk.delete())throw new IOException("Не удалось заменить установщик");
                 if(!partial.renameTo(apk))throw new IOException("Не удалось сохранить обновление");
                 Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".updates",apk);

@@ -4,6 +4,11 @@ name: Build
 #   https://github.com/PuroCielo/PuroCielo/releases/latest/download/PuroCielo.apk
 on:
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: 'Проверить подпись без публикации'
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths: ['web/**', 'android/**']
@@ -12,10 +17,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      PURO_SIGNING_STORE_PASSWORD: ${{ secrets.PURO_SIGNING_STORE_PASSWORD }}
-      PURO_SIGNING_KEY_ALIAS: ${{ secrets.PURO_SIGNING_KEY_ALIAS }}
-      PURO_SIGNING_KEY_PASSWORD: ${{ secrets.PURO_SIGNING_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,6 +29,7 @@ jobs:
           node web/build.js
           echo "VERSION=$(node -p "require('./web/package.json').version")" >> "$GITHUB_ENV"
       - name: Закоммитить сборку, если она отличается
+        if: github.event_name == 'push'
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
@@ -39,26 +41,35 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - name: Restore configured Android signing key
+      - run: gradle -p android testDebugUnitTest --no-daemon
+      - name: Build and verify signed APK
         env:
           KEYSTORE_BASE64: ${{ secrets.PURO_SIGNING_KEYSTORE_BASE64 }}
+          PURO_SIGNING_STORE_PASSWORD: ${{ secrets.PURO_SIGNING_STORE_PASSWORD }}
+          PURO_SIGNING_KEY_ALIAS: purocielo
         run: |
-          python - <<'PY'
-          import os, base64, pathlib
-          key = os.environ.get('KEYSTORE_BASE64', '')
-          if key:
-              target = pathlib.Path(os.environ['RUNNER_TEMP']) / 'purocielo-signing.keystore'
-              target.write_bytes(base64.b64decode(key, validate=True))
-              target.chmod(0o600)
-              with open(os.environ['GITHUB_ENV'], 'a') as f:
-                  f.write(f'PURO_SIGNING_KEYSTORE={target}\n')
-          else:
-              print('::warning::No persistent signing key configured. See android/README.md before upgrading an installed APK.')
-          PY
-      - run: gradle -p android assembleDebug --no-daemon
-      - run: gradle -p android testDebugUnitTest --no-daemon
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk PuroCielo.apk
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing Android keystore}"
+          : "${PURO_SIGNING_STORE_PASSWORD:?Missing keystore password}"
+          umask 077
+          export PURO_SIGNING_KEYSTORE="$RUNNER_TEMP/purocielo.p12"
+          trap 'rm -f -- "$PURO_SIGNING_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$PURO_SIGNING_KEYSTORE"
+          unset KEYSTORE_BASE64
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk PuroCielo.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs PuroCielo.apk > "$RUNNER_TEMP/cert.txt"
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/cert.txt")
+          test "$actual" = "b59e8a17b3c7b880a75c37e082a37f8df0a89ce3d71f591d29a4a383420c2ca3" || { echo "Unexpected Android signing certificate"; exit 1; }
+          echo "Verified Android signing certificate: $actual"
+      - name: Protect published versions
+        id: version
+        run: |
+          tags=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [ -z "$tags" ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
       - uses: softprops/action-gh-release@v2
+        if: steps.version.outputs.new == 'true' && !inputs.verify_only && github.ref == 'refs/heads/main'
         with:
           tag_name: v${{ env.VERSION }}
           name: Puro Cielo ${{ env.VERSION }}
