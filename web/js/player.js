@@ -1,3 +1,4 @@
+import { reconnect } from './local-files.js';
 import { bumpPlay, emit, getTrack, on, pushRecent, save, state } from './state.js';
 import { toast } from './ui.js';
 import { clamp, shuffleArray } from './util.js';
@@ -303,6 +304,11 @@ export function restoreQueue(entry) {
     load(false); emit('modes'); return true;
 }
 export function playList(ids, start = 0, { shuffle } = {}) {
+    const first = getTrack(ids[start]);
+    if (first?._local && first._audioMissing) {
+        reconnect(first).then(ok=>{ if (ok) playList(ids,start,{shuffle}); });
+        return;
+    }
     if (getTrack(ids[start])?._audioMissing) { toast('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000); return; }
     const available = id => getTrack(id) && !getTrack(id)._audioMissing;
     start = ids.slice(0, start).filter(available).length;

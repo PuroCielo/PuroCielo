@@ -38,8 +38,25 @@ const assert = require('node:assert/strict');
     wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(44100, 24); wav.writeUInt32LE(88200, 28);
     wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
     await page.evaluate(() => Object.assign(window.__puro.state.settings, { autoCovers: false, autoLyrics: false, normalize: false, splash: false }));
-    await page.locator('#file-input').setInputFiles({ name: 'Smoke Artist - Smoke Song.wav', mimeType: 'audio/wav', buffer: wav });
+    const original = path.join(data, 'Smoke Artist - Smoke Song.wav');
+    fs.writeFileSync(original, wav);
+    await page.locator('#file-input').setInputFiles(original);
     await page.waitForFunction(() => window.__puro.state.tracks.size === 1);
+    const stored = await page.evaluate(async () => {
+      const library = await new Promise((resolve,reject) => {
+        const open = indexedDB.open('puro-library');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      const records = await new Promise((resolve,reject) => {
+        const read = library.transaction('files').objectStore('files').getAll();
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      });
+      library.close();
+      return records.map(r => [r.local, r.size, !!r.blob]);
+    });
+    assert.deepEqual(stored, [[true, wav.length, false]]);
     await page.evaluate(() => location.hash = '#/library/songs');
     await page.locator('[data-track][data-list]').first().click();
     await page.waitForFunction(() => window.__puro.audio.currentTime > 0.1);

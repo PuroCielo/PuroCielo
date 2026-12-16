@@ -1,3 +1,4 @@
+import { pickLocal, loadDestination, chooseDestination } from './local-files.js';
 import { prepareLogin } from './soundcloud-login.js';
 import { musicAccounts, accountKey, displayedProfile, changeProfile } from './music-accounts.js';
 import { showMusicCache } from './music-cache.js';
@@ -357,12 +358,17 @@ function doAction(el, e) {
         case 'import-link':
             openLinkImport();
             break;
+        case 'download-folder':
+            chooseDestination(d.reset==='yes').then(ok=>{ if (ok) render({keepScroll:true}); });
+            break;
         case 'add-files':
-            isNative ? pickFiles() : $('#file-input').click();
+        case 'add-folder': {
+            const folder = d.action==='add-folder';
+            if (isNative) folder ? pickFolder() : pickFiles();
+            else pickLocal(folder,folder ? dirInput : fileInput).then(files=>files.length && importFiles(files))
+                .catch(()=>toast('Не удалось открыть файлы','warn'));
             break;
-        case 'add-folder':
-            isNative ? pickFolder() : $('#dir-input').click();
-            break;
+        }
         case 'rescan-library': reviewLibrary(); break;
         case 'rescan':
             if (isNative) {
@@ -1017,7 +1023,7 @@ function editProfile() {
 }
 async function clearLibrary() {
     openModal({
-        title: 'Очистить библиотеку?', html: `<p class="modal-text">${isNative ? 'Кэш тегов и обложек будет удалён, а музыка в вашей папке останется нетронутой. Выберите папку заново, чтобы загрузить библиотеку.' : 'Все добавленные файлы будут удалены из браузера.'} Лайки и плейлисты сохранятся, но треки в них станут недоступны.</p>`,
+        title: 'Очистить библиотеку?', html: `<p class="modal-text">${isNative ? 'Кэш тегов и обложек будет удалён, а музыка в вашей папке останется нетронутой. Выберите папку заново, чтобы загрузить библиотеку.' : 'Сохранённые в плеере копии и ссылки будут удалены. Файлы в ваших папках останутся.'} Лайки и плейлисты сохранятся, но треки в них станут недоступны.</p>`,
         actions: [{ label: 'Отмена' }, { label: 'Очистить', primary: true, danger: true, onClick: async () => {
                     stop();
                     await clearFiles();
@@ -1235,6 +1241,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden)
 // ================= старт =================
 (async () => {
     await load();
+    await loadDestination();
     await loadCatalogIdentities();
     initI18n(state.settings.lang);
     initSync();

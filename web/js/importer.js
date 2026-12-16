@@ -1,3 +1,4 @@
+import { destination, saveDownload, handleOfFile, readSelection, sameAudio, saveReference, restoreReference } from './local-files.js';
 import { restoreEvictedAudio } from './audio-storage.js';
 import { AUDIO_EXT, readMeta } from './tags.js';
 import { parseLrc } from './lrc.js';
@@ -87,7 +88,7 @@ export async function rescanMetadata(signal) {
             const track = state.tracks.get(record.id);
             if (!track) return;
             try {
-                const file = record.native ? new RemoteFile(track.url, record.size, record.name) : record.blob;
+                const file = record.native ? new RemoteFile(track.url, record.size, record.name) : record.local ? await record.handle?.getFile() : record.blob;
                 if (!file) return;
                 const meta = await readMeta(file, record.name);
                 const tags = {};
@@ -106,6 +107,7 @@ export async function restoreLibrary() {
     recs.sort((a, b) => a.addedAt - b.addedAt);
     await pool(recs, 4, async (r) => {
         try {
+            if (r.local) { state.tracks.set(r.id,await restoreReference(r)); return; }
             if (r.audioMissing) { state.tracks.set(r.id, {...r.meta, id:r.id, name:r.name, addedAt:r.addedAt, url:'', cover:r.coverBlob ? URL.createObjectURL(r.coverBlob) : null, _coverBlob:r.coverBlob, _audioMissing:true, _unavailable:true}); return; }
             if (r.native) {
                 if (isNative)
@@ -156,13 +158,18 @@ function findTrackByName(base, title) {
 // Для загрузки по ссылке сообщаем об успехе только после записи файла на устройство.
 export async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null } = {}) {
     const id = trackId(file);
-    if (state.tracks.get(id)?._audioMissing && await restoreEvictedAudio(id, file)) return {added:true};
-    if (state.tracks.has(id)) {
+    const dir = destination;
+    const missing = state.tracks.get(id)?._audioMissing;
+    if (missing && !dir && await restoreEvictedAudio(id, file)) return {added:true};
+    if (missing && !dir) throw Error('Выберите исходную папку заново или укажите папку для загрузок в настройках.');
+    if (state.tracks.has(id) && !missing) {
         if (!coverBlob && !albumInfo) return { added: false };
         const track = state.tracks.get(id);
         try {
             const saved = await getFileChecked(id);
-            await putFileChecked({ ...(saved || { id, blob: file, name: file.name, addedAt: track.addedAt }), ...(coverBlob ? { coverBlob } : {}), ...(albumInfo ? { albumInfo } : {}) });
+            const update = {...(saved || {id,blob:file,name:file.name,addedAt:track.addedAt}), ...(coverBlob ? {coverBlob} : {}), ...(albumInfo ? {albumInfo} : {})};
+            if (update.local && albumInfo) update.meta = {...update.meta,album:albumInfo.title,albumArtist:albumInfo.artist,trackNo:albumInfo.position,_albumInfo:albumInfo};
+            await putFileChecked(update);
         } catch { throw new Error('Не удалось сохранить обложку. Проверьте свободное место и доступ к хранилищу браузера.'); }
         const old = track._tagCover;
         if (coverBlob) {
@@ -182,11 +189,17 @@ export async function importDownloadedAudio(file, { coverBlob = null, albumInfo 
         if (coverBlob && old?.startsWith('blob:')) URL.revokeObjectURL(old);
         return { added: false, coverUpdated: !!coverBlob };
     }
-    const rec = { id, blob: file, name: file.name, addedAt: Date.now(), coverBlob, albumInfo };
+    const previous = missing ? await getFileChecked(id) : null;
+    const rec = {id,blob:file,name:file.name,addedAt:previous?.addedAt || Date.now(),coverBlob:coverBlob || previous?.coverBlob,albumInfo:albumInfo || previous?.albumInfo,lrc:previous?.lrc};
     const track = await buildTrack(rec);
     try {
         if (!track.duration) throw new Error('Не удалось прочитать аудио. Проверьте формат файла.');
-        try { await putFileChecked(rec); }
+        if (dir) {
+            const saved = await saveDownload(dir,file);
+            URL.revokeObjectURL(track.url);
+            track.url = URL.createObjectURL(saved.file);
+            await saveReference({...rec,blob:saved.file},track,saved.handle);
+        } else try { await putFileChecked(rec); }
         catch { throw new Error('Не удалось сохранить трек. Проверьте свободное место и доступ к хранилищу браузера.'); }
         state.tracks.set(id, track);
         touchLibrary();
@@ -216,7 +229,7 @@ export async function importFiles(fileList) {
     const lrcMap = new Map();
     for (const l of lrcs)
         lrcMap.set(norm(stripExt(l.name)), l);
-    let added = 0, dup = 0, bad = 0;
+    let added = 0, dup = 0, bad = 0, linked = 0, temporary = 0;
     if (audio.length)
         toast(`Загружаю ${audio.length} ${audio.length === 1 ? 'файл' : 'файлов'}…`, 'info', 1800);
     const stamp = Date.now();
@@ -225,16 +238,43 @@ export async function importFiles(fileList) {
     const twin = t => { const k = norm(t.title) + '|' + norm(t.artist); for (const x of state.tracks.values())
         if (norm((x._orig || x).title) + '|' + norm((x._orig || x).artist) === k && Math.abs((x.duration || 0) - (t.duration || 0)) <= 1)
             return x; return null; };
-    const build = async (f, id) => {
+    const build = async (f, id, saved = {}) => {
         const l = lrcMap.get(norm(stripExt(f.name)));
-        const rec = { id, blob: f, name: f.name, lrc: l ? await readText(l) : null, addedAt: stamp + added };
+        const rec = { id, blob:f, name:f.name, lrc:l ? await readText(l) : saved.lrc, addedAt:saved.addedAt || stamp+added, albumInfo:saved.albumInfo, coverBlob:saved.coverBlob };
         return { rec, t: await buildTrack(rec) };
     };
-    const put = ({ rec, t }) => { state.tracks.set(rec.id, t); added++; putFile(rec); };
+    const put = async ({ rec, t }, previous) => {
+        try { await saveReference(rec,t); }
+        catch (err) {
+            URL.revokeObjectURL(t.url);
+            if (t.cover) URL.revokeObjectURL(t.cover);
+            throw err;
+        }
+        if (!handleOfFile(rec.blob)) temporary++;
+        if (previous?.url?.startsWith('blob:')) URL.revokeObjectURL(previous.url);
+        if (previous?._tagCover?.startsWith('blob:')) URL.revokeObjectURL(previous._tagCover);
+        state.tracks.set(rec.id,t);
+        added++;
+    };
     await pool(audio, 4, async (f) => {
         const id = trackId(f);
-        if (state.tracks.get(id)?._audioMissing) {
-            try { if (await restoreEvictedAudio(id, f)) { added++; return; } } catch { bad++; return; }
+        const previous = state.tracks.get(id);
+        if (previous && (previous._audioMissing || handleOfFile(f) || previous._local)) {
+            try {
+                const saved = await getFileChecked(id);
+                const handle = handleOfFile(f);
+                const sameEntry = handle && await saved?.handle?.isSameEntry(handle);
+                if (saved?.local && !previous._audioMissing && saved.mtime===f.lastModified &&
+                    (!handle || sameEntry)) { dup++; return; }
+                // A matching filename and length alone are insufficient to discard a cached copy.
+                if (saved?.audioMissing || (saved?.local && (previous._audioMissing || sameEntry)) || (saved?.blob && handle && await sameAudio(saved.blob,f))) {
+                    const b = await build(f,id,saved);
+                    if (!b.t.duration) { URL.revokeObjectURL(b.t.url); bad++; return; }
+                    await put(b,previous);
+                    if (saved.blob) linked++;
+                    return;
+                }
+            } catch { bad++; return; }
         }
         if (state.tracks.has(id)) {
             copies.push({ f, title: state.tracks.get(id).title });
@@ -251,7 +291,7 @@ export async function importFiles(fileList) {
                 copies.push({ f, title: b.t.title, built: b });
                 return;
             }
-            put(b);
+            await put(b);
         }
         catch (err) {
             console.warn(err);
@@ -278,7 +318,7 @@ export async function importFiles(fileList) {
                     bad++;
                     continue;
                 }
-                put(b);
+                await put(b);
             }
             catch (err) {
                 console.warn(err);
@@ -301,8 +341,8 @@ export async function importFiles(fileList) {
         t.hasLrc = true;
         lrcAttached++;
         const saved = await getFileChecked(t.id);
-        if (saved) await putFileChecked({...saved, lrc:text, ...(saved.audioMissing ? {meta:{...saved.meta, lyrics:t.lyrics, hasLrc:true}} : {})});
-        else if (t.url) await putFileChecked({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
+        if (saved) await putFileChecked({...saved, lrc:text, ...(saved.audioMissing || saved.local ? {meta:{...saved.meta, lyrics:t.lyrics, hasLrc:true}} : {})});
+        else if (t.url && !t._local) await putFileChecked({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
         emit('lyrics', t);
     }
     touchLibrary();
@@ -324,6 +364,8 @@ export async function importFiles(fileList) {
     const parts = [];
     if (added)
         parts.push(`добавлено: ${added}`);
+    if (linked) parts.push(`копий заменено ссылками: ${linked}`);
+    if (temporary) parts.push("После перезапуска выберите файлы заново");
     if (lrcAttached)
         parts.push(`текстов .lrc: ${lrcAttached}`);
     if (dup)
@@ -335,6 +377,10 @@ export async function importFiles(fileList) {
 }
 // ---------- drag & drop (в т.ч. папки) ----------
 export async function filesFromDrop(dt) {
+    const items = [...(dt.items || [])].filter(it=>it.kind==='file');
+    // Both access methods must be called synchronously during drop.
+    const handles = items.map(it=>it.getAsFileSystemHandle?.().catch(()=>null));
+    const fallback = [...dt.files];
     const entries = [];
     for (const it of dt.items || [])
         if (it.kind === 'file') {
@@ -342,8 +388,12 @@ export async function filesFromDrop(dt) {
             if (e)
                 entries.push(e);
         }
-    if (!entries.length)
-        return [...dt.files];
+    const roots = await Promise.all(handles);
+    if (roots.length && roots.every(Boolean)) {
+        const grants = await Promise.all(roots.map(h=>h.queryPermission().catch(()=>'denied')));
+        if (grants.every(g=>g==='granted')) return readSelection(roots);
+    }
+    if (!entries.length) return fallback;
     const out = [];
     const walk = async (e) => {
         if (e.isFile)
@@ -361,7 +411,7 @@ export async function filesFromDrop(dt) {
     };
     for (const e of entries)
         await walk(e);
-    return out;
+    return out.length ? out : fallback;
 }
 // ---------- медиатека из одной папки (Android) ----------
 let syncing = false;

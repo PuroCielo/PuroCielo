@@ -1,3 +1,4 @@
+import { destination } from './local-files.js';
 import { loginButton } from './soundcloud-login.js';
 import { displayedProfile } from './music-accounts.js';
 import { lyricMatches } from './library-extras.js';
@@ -243,7 +244,7 @@ export const setSongSort = v => { songSort = v; };
 export function libraryView(tab = 'albums') {
     const d = derived();
     const tabs = `<nav class="seg-tabs" role="tablist">${TABS.map(([k, n]) => `<a role="tab" aria-selected="${k === tab}" class="${k === tab ? 'active' : ''}" href="#/library/${k}">${n}</a>`).join('')}</nav>`;
-    const actions = isNative ? `<button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${icon('folder')}Папка</button>` : `<button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Добавить</button>`;
+    const actions = `<button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${icon('folder')}Папка</button>`;
     const title = tab === 'media' ? 'Медиатека' : 'Библиотека';
     const sub = tab === 'media' ? `${plural(d.albums.length, ['альбом', 'альбома', 'альбомов'])} · ${plural(d.singles.length, ['сингл', 'сингла', 'синглов'])}` : plural(d.all.length, ['песня', 'песни', 'песен']);
     let h = pageHead(title, sub, actions) + `<div class="row-btns"><button class="btn btn-soft sm" data-action="listen-later">Послушать позже</button><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><button class="btn btn-soft sm" data-action="music-cache">Скачанная музыка</button></div>` + tabs;
@@ -614,7 +615,8 @@ export function settingsView() {
         ${srow('Недавно прослушанное', 'Очистить историю на главной.', `<button class="btn btn-soft sm" data-action="clear-recents">${icon('trash')}Очистить</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${icon('refresh')}Сбросить</button>`)}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${icon('keyboard')}Показать</button>`)}
-        ${srow('Библиотека', isNative ? 'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.' : 'Файлы хранятся только в вашем браузере (IndexedDB).', `<div class="row-btns"><button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Добавить</button><button class="btn btn-soft sm btn-danger" data-action="clear-library">${icon('trash')}Очистить</button></div>`)}
+        ${!isNative && window.showDirectoryPicker ? srow('Папка для загрузок', destination ? 'Новые загрузки по ссылке и из SoundCloud сохраняются в папку «'+esc(destination.name)+'».' : 'Сейчас загрузки хранятся в плеере. Выберите папку для новых треков по ссылке и из SoundCloud.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="download-folder">${icon('folder')}Выбрать папку</button>${destination ? '<button class="btn btn-soft sm" data-action="download-folder" data-reset="yes">Хранить в плеере</button>' : ''}</div>`) : ''}
+        ${srow('Библиотека', isNative ? 'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.' : 'Музыка играет из исходной папки. Выберите её повторно, чтобы заменить совпадающие копии ссылками.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="add-files">${icon('plus')}Добавить</button>${isNative ? '' : '<button class="btn btn-soft sm" data-action="add-folder">Выбрать папку</button>'}<button class="btn btn-soft sm btn-danger" data-action="clear-library">${icon('trash')}Очистить</button></div>`)}
       </div>
   </div>`;
 }
