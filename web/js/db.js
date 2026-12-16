@@ -70,7 +70,7 @@ export async function storageSummary() {
     await walkStore('files', 'readonly', cursor => {
         const r = cursor.value; result.count++;
         result.music += (r.blob?.size || 0) + (r.coverBlob?.size || 0);
-        if (r.native) result.referenced += r.size || 0;
+        if (r.native || r.local) result.referenced += r.size || 0;
     });
     await walkStore('lyrics', 'readonly', cursor => {
         result[protectedLyricsKey(cursor.key) ? 'savedLyrics' : 'lyrics'] += new Blob([JSON.stringify(cursor.value)]).size;

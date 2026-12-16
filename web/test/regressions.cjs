@@ -31,6 +31,48 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('folder audio uses handles, relinks verified copies and survives reload without audio blobs', async ctx=>{
+      const p=await ctx.newPage(); await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const db=await import('/web/js/db.js'),im=await import('/web/js/importer.js'),local=await import('/web/js/local-files.js'),st=await import('/web/js/state.js');
+        const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('album',{create:true});
+        const bytes=new Uint8Array(16044), v=new DataView(bytes.buffer);
+        for(const [offset,str] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) bytes.set(new TextEncoder().encode(str),offset);
+        for(const [off,n] of [[4,16036],[16,16],[24,8000],[28,16000],[40,16000]]) v.setUint32(off,n,true);
+        for(const [off,n] of [[20,1],[22,1],[32,2],[34,16]]) v.setUint16(off,n,true);
+        const write=async(name,data)=>{const h=await dir.getFileHandle(name,{create:true}),w=await h.createWritable();await w.write(data);await w.close();return h;};
+        const h=await write('one.wav',bytes);
+        await write('one.lrc','[00:00.00]First line');
+        const first=await h.getFile(),id=im.trackId(first);
+        await im.importDownloadedAudio(new File([bytes],first.name,{type:'audio/wav'}));
+        st.toggleLike(id); st.createPlaylist('List',[id]);
+        const old=await db.getFileChecked(id);
+        const other=bytes.slice();other[other.length-1]=1;
+        const different=await local.sameAudio(old.blob,new Blob([other]));
+        await im.importFiles(await local.readSelection([root]));
+        const saved=await db.getFileChecked(id),sum=await db.storageSummary();
+        window.showDirectoryPicker=async()=>dir;
+        await local.chooseDestination(false);
+        await im.importDownloadedAudio(new File([bytes],'two.wav',{type:'audio/wav'}));
+        const second=await db.getFileChecked('two.wav|16044');
+        let refused=false;
+        try { await local.saveDownload(dir,new File([other],'two.wav')); } catch { refused=true; }
+        return [!!old.blob,different,!!saved.blob,saved.handle.kind,saved.meta.hasLrc,st.state.likes.has(id),st.state.playlists[0].ids[0],sum.music,sum.referenced,!!second.blob,second.handle.kind,refused,await local.sameAudio(await second.handle.getFile(),first)];
+      });
+      assert.deepEqual(result,[true,false,false,'file',true,true,'one.wav|16044',0,16044,false,'file',true,true]);
+      await p.reload();
+      const restored=await p.evaluate(async()=>{
+        const im=await import('/web/js/importer.js'),st=await import('/web/js/state.js');
+        await im.restoreLibrary();
+        const t=st.getTrack('one.wav|16044'),a=new Audio(t.url);
+        await a.play();a.pause();
+        const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('album');
+        await dir.removeEntry('two.wav');
+        await im.restoreLibrary();
+        return [t.hasLrc,a.duration,st.getTrack('two.wav|16044')._audioMissing,st.state.tracks.size];
+      });
+      assert.deepEqual(restored,[true,1,true,2]);
+    });
     await check('SoundCloud QR uses an independent challenge and profiles keep separate edits',async ctx=>{
       const p=await ctx.newPage();await p.goto(base+'/__fixture');
       const result=await p.evaluate(async()=>{

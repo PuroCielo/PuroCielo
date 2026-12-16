@@ -158,7 +158,11 @@ const D = {
     'Очистить историю на главной.': 'Clear the history on the home screen.', 'Сбросить настройки': 'Reset settings', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).': 'Restore defaults (music and playlists stay).',
     'Горячие клавиши': 'Keyboard shortcuts', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…': 'Space, arrows, N / P, S, R, L, M, D, F, Q…', 'Показать': 'Show',
     'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.': 'Pick a whole folder or add tracks one by one. The files stay on your device.',
-    'Файлы хранятся только в вашем браузере (IndexedDB).': 'Files are stored only in your browser (IndexedDB).',
+    'Музыка играет из исходной папки. Выберите её повторно, чтобы заменить совпадающие копии ссылками.': 'Music plays from the original folder. Select it again to replace matching copies with references.',
+    'Папка для загрузок': 'Download folder',
+    'Сейчас загрузки хранятся в плеере. Выберите папку для новых треков по ссылке и из SoundCloud.': 'Downloads are stored in the player. Choose a folder for new downloads from links and SoundCloud.',
+    'Хранить в плеере': 'Store in player',
+    'Нужен доступ к файлу': 'File access required',
     // окна
     'Сбросить настройки?': 'Reset settings?', 'Вид, цвета, фон и остальные параметры вернутся к значениям по умолчанию. Музыка, плейлисты и профиль не затрагиваются.': 'Layout, colours, background and other options return to defaults. Music, playlists and profile are not affected.',
     'Очистить библиотеку?': 'Clear library?',

@@ -1296,6 +1296,7 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 };
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const local_files_js_1 = require("./local-files.js");
 const soundcloud_login_js_1 = require("./soundcloud-login.js");
 const music_accounts_js_1 = require("./music-accounts.js");
 const music_cache_js_1 = require("./music-cache.js");
@@ -1678,12 +1679,20 @@ function doAction(el, e) {
         case 'import-link':
             (0, link_import_js_1.openLinkImport)();
             break;
+        case 'download-folder':
+            (0, local_files_js_1.chooseDestination)(d.reset === 'yes').then(ok => { if (ok)
+                render({ keepScroll: true }); });
+            break;
         case 'add-files':
-            native_js_1.isNative ? (0, native_js_1.pickFiles)() : (0, util_js_1.$)('#file-input').click();
+        case 'add-folder': {
+            const folder = d.action === 'add-folder';
+            if (native_js_1.isNative)
+                folder ? (0, native_js_1.pickFolder)() : (0, native_js_1.pickFiles)();
+            else
+                (0, local_files_js_1.pickLocal)(folder, folder ? dirInput : fileInput).then(files => files.length && (0, importer_js_1.importFiles)(files))
+                    .catch(() => (0, ui_js_1.toast)('Не удалось открыть файлы', 'warn'));
             break;
-        case 'add-folder':
-            native_js_1.isNative ? (0, native_js_1.pickFolder)() : (0, util_js_1.$)('#dir-input').click();
-            break;
+        }
         case 'rescan-library':
             (0, library_review_js_1.reviewLibrary)();
             break;
@@ -2405,7 +2414,7 @@ function editProfile() {
 }
 async function clearLibrary() {
     (0, ui_js_1.openModal)({
-        title: 'Очистить библиотеку?', html: `<p class="modal-text">${native_js_1.isNative ? 'Кэш тегов и обложек будет удалён, а музыка в вашей папке останется нетронутой. Выберите папку заново, чтобы загрузить библиотеку.' : 'Все добавленные файлы будут удалены из браузера.'} Лайки и плейлисты сохранятся, но треки в них станут недоступны.</p>`,
+        title: 'Очистить библиотеку?', html: `<p class="modal-text">${native_js_1.isNative ? 'Кэш тегов и обложек будет удалён, а музыка в вашей папке останется нетронутой. Выберите папку заново, чтобы загрузить библиотеку.' : 'Сохранённые в плеере копии и ссылки будут удалены. Файлы в ваших папках останутся.'} Лайки и плейлисты сохранятся, но треки в них станут недоступны.</p>`,
         actions: [{ label: 'Отмена' }, { label: 'Очистить', primary: true, danger: true, onClick: async () => {
                     (0, player_js_2.stop)();
                     await (0, db_js_1.clearFiles)();
@@ -2646,6 +2655,7 @@ document.addEventListener('visibilitychange', () => {
 // ================= старт =================
 (async () => {
     await (0, state_js_1.load)();
+    await (0, local_files_js_1.loadDestination)();
     await (0, track_identity_js_1.loadCatalogIdentities)();
     (0, i18n_js_1.initI18n)(state_js_1.state.settings.lang);
     (0, sync_js_1.initSync)();
@@ -3367,7 +3377,7 @@ async function storageSummary() {
         const r = cursor.value;
         result.count++;
         result.music += (r.blob?.size || 0) + (r.coverBlob?.size || 0);
-        if (r.native)
+        if (r.native || r.local)
             result.referenced += r.size || 0;
     });
     await walkStore('lyrics', 'readonly', cursor => {
@@ -3409,6 +3419,8 @@ function recordDiagnostic(code) {
     catch { }
 }
 function availability(t) {
+    if (t?._local && t._audioMissing)
+        return 'Нужен доступ к файлу';
     if (t?._audioMissing)
         return 'Аудио удалено с устройства';
     if (t?._unavailable)
@@ -3439,7 +3451,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.21.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.22.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -3869,7 +3881,11 @@ const D = {
     'Очистить историю на главной.': 'Clear the history on the home screen.', 'Сбросить настройки': 'Reset settings', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).': 'Restore defaults (music and playlists stay).',
     'Горячие клавиши': 'Keyboard shortcuts', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…': 'Space, arrows, N / P, S, R, L, M, D, F, Q…', 'Показать': 'Show',
     'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.': 'Pick a whole folder or add tracks one by one. The files stay on your device.',
-    'Файлы хранятся только в вашем браузере (IndexedDB).': 'Files are stored only in your browser (IndexedDB).',
+    'Музыка играет из исходной папки. Выберите её повторно, чтобы заменить совпадающие копии ссылками.': 'Music plays from the original folder. Select it again to replace matching copies with references.',
+    'Папка для загрузок': 'Download folder',
+    'Сейчас загрузки хранятся в плеере. Выберите папку для новых треков по ссылке и из SoundCloud.': 'Downloads are stored in the player. Choose a folder for new downloads from links and SoundCloud.',
+    'Хранить в плеере': 'Store in player',
+    'Нужен доступ к файлу': 'File access required',
     // окна
     'Сбросить настройки?': 'Reset settings?', 'Вид, цвета, фон и остальные параметры вернутся к значениям по умолчанию. Музыка, плейлисты и профиль не затрагиваются.': 'Layout, colours, background and other options return to defaults. Music, playlists and profile are not affected.',
     'Очистить библиотеку?': 'Clear library?',
@@ -4189,6 +4205,7 @@ exports.importDownloadedAudio = importDownloadedAudio;
 exports.importFiles = importFiles;
 exports.filesFromDrop = filesFromDrop;
 exports.syncNativeLibrary = syncNativeLibrary;
+const local_files_js_1 = require("./local-files.js");
 const audio_storage_js_1 = require("./audio-storage.js");
 const tags_js_1 = require("./tags.js");
 const lrc_js_1 = require("./lrc.js");
@@ -4296,7 +4313,7 @@ async function rescanMetadata(signal) {
             if (!track)
                 return;
             try {
-                const file = record.native ? new native_js_1.RemoteFile(track.url, record.size, record.name) : record.blob;
+                const file = record.native ? new native_js_1.RemoteFile(track.url, record.size, record.name) : record.local ? await record.handle?.getFile() : record.blob;
                 if (!file)
                     return;
                 const meta = await (0, tags_js_1.readMeta)(file, record.name);
@@ -4321,6 +4338,10 @@ async function restoreLibrary() {
     recs.sort((a, b) => a.addedAt - b.addedAt);
     await pool(recs, 4, async (r) => {
         try {
+            if (r.local) {
+                state_js_1.state.tracks.set(r.id, await (0, local_files_js_1.restoreReference)(r));
+                return;
+            }
             if (r.audioMissing) {
                 state_js_1.state.tracks.set(r.id, { ...r.meta, id: r.id, name: r.name, addedAt: r.addedAt, url: '', cover: r.coverBlob ? URL.createObjectURL(r.coverBlob) : null, _coverBlob: r.coverBlob, _audioMissing: true, _unavailable: true });
                 return;
@@ -4374,15 +4395,22 @@ function findTrackByName(base, title) {
 // Для загрузки по ссылке сообщаем об успехе только после записи файла на устройство.
 async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null } = {}) {
     const id = (0, exports.trackId)(file);
-    if (state_js_1.state.tracks.get(id)?._audioMissing && await (0, audio_storage_js_1.restoreEvictedAudio)(id, file))
+    const dir = local_files_js_1.destination;
+    const missing = state_js_1.state.tracks.get(id)?._audioMissing;
+    if (missing && !dir && await (0, audio_storage_js_1.restoreEvictedAudio)(id, file))
         return { added: true };
-    if (state_js_1.state.tracks.has(id)) {
+    if (missing && !dir)
+        throw Error('Выберите исходную папку заново или укажите папку для загрузок в настройках.');
+    if (state_js_1.state.tracks.has(id) && !missing) {
         if (!coverBlob && !albumInfo)
             return { added: false };
         const track = state_js_1.state.tracks.get(id);
         try {
             const saved = await (0, db_js_1.getFileChecked)(id);
-            await (0, db_js_1.putFileChecked)({ ...(saved || { id, blob: file, name: file.name, addedAt: track.addedAt }), ...(coverBlob ? { coverBlob } : {}), ...(albumInfo ? { albumInfo } : {}) });
+            const update = { ...(saved || { id, blob: file, name: file.name, addedAt: track.addedAt }), ...(coverBlob ? { coverBlob } : {}), ...(albumInfo ? { albumInfo } : {}) };
+            if (update.local && albumInfo)
+                update.meta = { ...update.meta, album: albumInfo.title, albumArtist: albumInfo.artist, trackNo: albumInfo.position, _albumInfo: albumInfo };
+            await (0, db_js_1.putFileChecked)(update);
         }
         catch {
             throw new Error('Не удалось сохранить обложку. Проверьте свободное место и доступ к хранилищу браузера.');
@@ -4407,17 +4435,25 @@ async function importDownloadedAudio(file, { coverBlob = null, albumInfo = null 
             URL.revokeObjectURL(old);
         return { added: false, coverUpdated: !!coverBlob };
     }
-    const rec = { id, blob: file, name: file.name, addedAt: Date.now(), coverBlob, albumInfo };
+    const previous = missing ? await (0, db_js_1.getFileChecked)(id) : null;
+    const rec = { id, blob: file, name: file.name, addedAt: previous?.addedAt || Date.now(), coverBlob: coverBlob || previous?.coverBlob, albumInfo: albumInfo || previous?.albumInfo, lrc: previous?.lrc };
     const track = await buildTrack(rec);
     try {
         if (!track.duration)
             throw new Error('Не удалось прочитать аудио. Проверьте формат файла.');
-        try {
-            await (0, db_js_1.putFileChecked)(rec);
+        if (dir) {
+            const saved = await (0, local_files_js_1.saveDownload)(dir, file);
+            URL.revokeObjectURL(track.url);
+            track.url = URL.createObjectURL(saved.file);
+            await (0, local_files_js_1.saveReference)({ ...rec, blob: saved.file }, track, saved.handle);
         }
-        catch {
-            throw new Error('Не удалось сохранить трек. Проверьте свободное место и доступ к хранилищу браузера.');
-        }
+        else
+            try {
+                await (0, db_js_1.putFileChecked)(rec);
+            }
+            catch {
+                throw new Error('Не удалось сохранить трек. Проверьте свободное место и доступ к хранилищу браузера.');
+            }
         state_js_1.state.tracks.set(id, track);
         (0, state_js_1.touchLibrary)();
         return { added: true };
@@ -4448,7 +4484,7 @@ async function importFiles(fileList) {
     const lrcMap = new Map();
     for (const l of lrcs)
         lrcMap.set((0, util_js_1.norm)((0, util_js_1.stripExt)(l.name)), l);
-    let added = 0, dup = 0, bad = 0;
+    let added = 0, dup = 0, bad = 0, linked = 0, temporary = 0;
     if (audio.length)
         (0, ui_js_1.toast)(`Загружаю ${audio.length} ${audio.length === 1 ? 'файл' : 'файлов'}…`, 'info', 1800);
     const stamp = Date.now();
@@ -4461,18 +4497,54 @@ async function importFiles(fileList) {
                 return x;
         return null;
     };
-    const build = async (f, id) => {
+    const build = async (f, id, saved = {}) => {
         const l = lrcMap.get((0, util_js_1.norm)((0, util_js_1.stripExt)(f.name)));
-        const rec = { id, blob: f, name: f.name, lrc: l ? await readText(l) : null, addedAt: stamp + added };
+        const rec = { id, blob: f, name: f.name, lrc: l ? await readText(l) : saved.lrc, addedAt: saved.addedAt || stamp + added, albumInfo: saved.albumInfo, coverBlob: saved.coverBlob };
         return { rec, t: await buildTrack(rec) };
     };
-    const put = ({ rec, t }) => { state_js_1.state.tracks.set(rec.id, t); added++; (0, db_js_1.putFile)(rec); };
+    const put = async ({ rec, t }, previous) => {
+        try {
+            await (0, local_files_js_1.saveReference)(rec, t);
+        }
+        catch (err) {
+            URL.revokeObjectURL(t.url);
+            if (t.cover)
+                URL.revokeObjectURL(t.cover);
+            throw err;
+        }
+        if (!(0, local_files_js_1.handleOfFile)(rec.blob))
+            temporary++;
+        if (previous?.url?.startsWith('blob:'))
+            URL.revokeObjectURL(previous.url);
+        if (previous?._tagCover?.startsWith('blob:'))
+            URL.revokeObjectURL(previous._tagCover);
+        state_js_1.state.tracks.set(rec.id, t);
+        added++;
+    };
     await pool(audio, 4, async (f) => {
         const id = (0, exports.trackId)(f);
-        if (state_js_1.state.tracks.get(id)?._audioMissing) {
+        const previous = state_js_1.state.tracks.get(id);
+        if (previous && (previous._audioMissing || (0, local_files_js_1.handleOfFile)(f) || previous._local)) {
             try {
-                if (await (0, audio_storage_js_1.restoreEvictedAudio)(id, f)) {
-                    added++;
+                const saved = await (0, db_js_1.getFileChecked)(id);
+                const handle = (0, local_files_js_1.handleOfFile)(f);
+                const sameEntry = handle && await saved?.handle?.isSameEntry(handle);
+                if (saved?.local && !previous._audioMissing && saved.mtime === f.lastModified &&
+                    (!handle || sameEntry)) {
+                    dup++;
+                    return;
+                }
+                // A matching filename and length alone are insufficient to discard a cached copy.
+                if (saved?.audioMissing || (saved?.local && (previous._audioMissing || sameEntry)) || (saved?.blob && handle && await (0, local_files_js_1.sameAudio)(saved.blob, f))) {
+                    const b = await build(f, id, saved);
+                    if (!b.t.duration) {
+                        URL.revokeObjectURL(b.t.url);
+                        bad++;
+                        return;
+                    }
+                    await put(b, previous);
+                    if (saved.blob)
+                        linked++;
                     return;
                 }
             }
@@ -4496,7 +4568,7 @@ async function importFiles(fileList) {
                 copies.push({ f, title: b.t.title, built: b });
                 return;
             }
-            put(b);
+            await put(b);
         }
         catch (err) {
             console.warn(err);
@@ -4523,7 +4595,7 @@ async function importFiles(fileList) {
                     bad++;
                     continue;
                 }
-                put(b);
+                await put(b);
             }
             catch (err) {
                 console.warn(err);
@@ -4547,8 +4619,8 @@ async function importFiles(fileList) {
         lrcAttached++;
         const saved = await (0, db_js_1.getFileChecked)(t.id);
         if (saved)
-            await (0, db_js_1.putFileChecked)({ ...saved, lrc: text, ...(saved.audioMissing ? { meta: { ...saved.meta, lyrics: t.lyrics, hasLrc: true } } : {}) });
-        else if (t.url)
+            await (0, db_js_1.putFileChecked)({ ...saved, lrc: text, ...(saved.audioMissing || saved.local ? { meta: { ...saved.meta, lyrics: t.lyrics, hasLrc: true } } : {}) });
+        else if (t.url && !t._local)
             await (0, db_js_1.putFileChecked)({ id: t.id, blob: await (await fetch(t.url)).blob(), name: t.name, lrc: text, addedAt: t.addedAt, coverBlob: t._coverBlob || null, albumInfo: t._albumInfo || null });
         (0, state_js_1.emit)('lyrics', t);
     }
@@ -4571,6 +4643,10 @@ async function importFiles(fileList) {
     const parts = [];
     if (added)
         parts.push(`добавлено: ${added}`);
+    if (linked)
+        parts.push(`копий заменено ссылками: ${linked}`);
+    if (temporary)
+        parts.push("После перезапуска выберите файлы заново");
     if (lrcAttached)
         parts.push(`текстов .lrc: ${lrcAttached}`);
     if (dup)
@@ -4582,6 +4658,10 @@ async function importFiles(fileList) {
 }
 // ---------- drag & drop (в т.ч. папки) ----------
 async function filesFromDrop(dt) {
+    const items = [...(dt.items || [])].filter(it => it.kind === 'file');
+    // Both access methods must be called synchronously during drop.
+    const handles = items.map(it => it.getAsFileSystemHandle?.().catch(() => null));
+    const fallback = [...dt.files];
     const entries = [];
     for (const it of dt.items || [])
         if (it.kind === 'file') {
@@ -4589,8 +4669,14 @@ async function filesFromDrop(dt) {
             if (e)
                 entries.push(e);
         }
+    const roots = await Promise.all(handles);
+    if (roots.length && roots.every(Boolean)) {
+        const grants = await Promise.all(roots.map(h => h.queryPermission().catch(() => 'denied')));
+        if (grants.every(g => g === 'granted'))
+            return (0, local_files_js_1.readSelection)(roots);
+    }
     if (!entries.length)
-        return [...dt.files];
+        return fallback;
     const out = [];
     const walk = async (e) => {
         if (e.isFile)
@@ -4608,7 +4694,7 @@ async function filesFromDrop(dt) {
     };
     for (const e of entries)
         await walk(e);
-    return out;
+    return out.length ? out : fallback;
 }
 // ---------- медиатека из одной папки (Android) ----------
 let syncing = false;
@@ -5590,6 +5676,194 @@ async function runDownload(url) {
         paint();
     }
     return { failed: error, cancelled: controller.signal.aborted && !timedOut };
+}
+
+};
+defs["local-files.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.destination = exports.handleOfFile = void 0;
+exports.readSelection = readSelection;
+exports.pickLocal = pickLocal;
+exports.sameAudio = sameAudio;
+exports.saveReference = saveReference;
+exports.restoreReference = restoreReference;
+exports.reconnect = reconnect;
+exports.loadDestination = loadDestination;
+exports.chooseDestination = chooseDestination;
+exports.saveDownload = saveDownload;
+const tags_js_1 = require("./tags.js");
+const util_js_1 = require("./util.js");
+const db_js_1 = require("./db.js");
+const state_js_1 = require("./state.js");
+const ui_js_1 = require("./ui.js");
+// A File is a snapshot for playback. Only its handle and lightweight tags go to IndexedDB.
+const handles = new WeakMap();
+const unavailable = new WeakMap();
+const handleOfFile = file => handles.get(file);
+exports.handleOfFile = handleOfFile;
+const extensions = new Set([...tags_js_1.AUDIO_EXT, 'lrc', 'm3u', 'm3u8']);
+async function readSelection(roots) {
+    const files = [];
+    let failed = 0;
+    async function walk(entry) {
+        try {
+            if (entry.kind === 'directory') {
+                for await (const child of entry.values())
+                    await walk(child);
+            }
+            else if (extensions.has((0, util_js_1.extOf)(entry.name))) {
+                const file = await entry.getFile();
+                handles.set(file, entry);
+                files.push(file);
+            }
+        }
+        catch {
+            failed++;
+        }
+    }
+    for (const root of roots)
+        await walk(root);
+    if (failed)
+        (0, ui_js_1.toast)('Не удалось открыть часть файлов. Проверьте доступ к папке.', 'warn');
+    return files;
+}
+async function pickLocal(folder, fallback) {
+    if (!(folder ? window.showDirectoryPicker : window.showOpenFilePicker)) {
+        fallback.click();
+        return [];
+    }
+    try {
+        const options = { startIn: 'music', id: 'puro-music' };
+        const roots = folder ? [await window.showDirectoryPicker(options)] :
+            await window.showOpenFilePicker({ ...options, multiple: true, types: [
+                    { description: 'Музыка, тексты и плейлисты', accept: { 'application/octet-stream': [...extensions].map(e => '.' + e) } }
+                ] });
+        return await readSelection(roots);
+    }
+    catch (e) {
+        if (e.name !== 'AbortError')
+            fallback.click();
+        return [];
+    }
+}
+async function sameAudio(a, b) {
+    if (!a || !b || a.size !== b.size)
+        return false;
+    const step = 1024 * 1024;
+    for (let pos = 0; pos < a.size; pos += step) {
+        const [x, y] = await Promise.all([a, b].map(f => f.slice(pos, pos + step).arrayBuffer()));
+        const left = new Uint8Array(x), right = new Uint8Array(y);
+        if (left.length !== right.length)
+            return false;
+        for (let i = 0; i < left.length; i++)
+            if (left[i] !== right[i])
+                return false;
+    }
+    return true;
+}
+async function saveReference(rec, track, handle = handles.get(rec.blob)) {
+    const { blob, ...record } = rec;
+    const { url, cover, _coverBlob, ...meta } = track;
+    const saved = { ...record, coverBlob: record.coverBlob || _coverBlob, local: true, handle, size: blob.size, mtime: blob.lastModified, meta, audioMissing: false };
+    await (0, db_js_1.putFileChecked)(saved);
+    track._local = true;
+}
+function applySource(track, record, file) {
+    const ready = file && file.size === record.size && file.lastModified === record.mtime;
+    track._local = true;
+    track._audioMissing = track._unavailable = !ready;
+    track.url = ready ? URL.createObjectURL(file) : '';
+    if (!ready && record.handle)
+        unavailable.set(track, record);
+    return ready;
+}
+async function restoreReference(record) {
+    const track = { ...record.meta, addedAt: record.addedAt, id: record.id, name: record.name,
+        cover: record.coverBlob ? URL.createObjectURL(record.coverBlob) : null, _coverBlob: record.coverBlob };
+    let file;
+    try {
+        file = await record.handle?.getFile();
+    }
+    catch { /* Reconnect on user gesture. */ }
+    applySource(track, record, file);
+    return track;
+}
+async function reconnect(track) {
+    const record = unavailable.get(track);
+    try {
+        if (record && await record.handle.requestPermission({ mode: 'read' }) === 'granted') {
+            // Granting directory access can restore the rest of the queue, too.
+            for (const t of state_js_1.state.tracks.values()) {
+                const r = unavailable.get(t);
+                if (!r)
+                    continue;
+                try {
+                    const file = await r.handle.getFile();
+                    if (state_js_1.state.tracks.get(t.id) === t && applySource(t, r, file))
+                        unavailable.delete(t);
+                }
+                catch { /* Other folders may still be locked. */ }
+            }
+            (0, state_js_1.touchLibrary)();
+            if (state_js_1.state.tracks.get(track.id) === track && !track._audioMissing)
+                return true;
+        }
+    }
+    catch { /* File moved or permission denied. */ }
+    (0, ui_js_1.toast)('Выберите исходную папку или файл заново в медиатеке.', 'info', 6000);
+    return false;
+}
+// A read-only music selection never grants permission to write downloads.
+const destinationKey = 'music-download-folder';
+async function loadDestination() {
+    exports.destination = await (0, db_js_1.kvGet)(destinationKey);
+}
+async function chooseDestination(reset) {
+    try {
+        const dir = reset ? null : await window.showDirectoryPicker({ id: 'puro-downloads', startIn: 'music', mode: 'readwrite' });
+        await (0, db_js_1.kvSetChecked)(destinationKey, dir);
+        exports.destination = dir;
+        return true;
+    }
+    catch (e) {
+        if (e.name !== 'AbortError')
+            (0, ui_js_1.toast)('Не удалось выбрать папку для загрузок.', 'warn');
+        return false;
+    }
+}
+async function saveDownload(dir, file) {
+    if (await dir.queryPermission({ mode: 'readwrite' }) !== 'granted')
+        throw Error('Разрешите запись заново в настройках папки для загрузок.');
+    let handle;
+    try {
+        handle = await dir.getFileHandle(file.name);
+    }
+    catch (e) {
+        if (e.name !== 'NotFoundError')
+            throw e;
+    }
+    if (handle) {
+        const existing = await handle.getFile();
+        if (!await sameAudio(existing, file))
+            throw Error('В папке уже есть другой файл с таким именем. Переименуйте его или выберите другую папку.');
+        return { file: existing, handle };
+    }
+    handle = await dir.getFileHandle(file.name, { create: true });
+    const writer = await handle.createWritable({ mode: 'exclusive' });
+    try {
+        if ((await handle.getFile()).size)
+            throw Error('Файл уже занят. Попробуйте ещё раз.');
+        await writer.write(file);
+        await writer.close();
+    }
+    catch (e) {
+        await writer.abort().catch(() => { });
+        throw e;
+    }
+    const saved = await handle.getFile();
+    if (saved.size !== file.size)
+        throw Error('Не удалось записать файл целиком.');
+    return { file: saved, handle };
 }
 
 };
@@ -6622,7 +6896,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.21.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.22.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7524,7 +7798,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.21.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.22.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -9063,6 +9337,7 @@ exports.stop = stop;
 exports.purge = purge;
 exports.setSpeed = setSpeed;
 exports.setSleep = setSleep;
+const local_files_js_1 = require("./local-files.js");
 const state_js_1 = require("./state.js");
 const ui_js_1 = require("./ui.js");
 const util_js_1 = require("./util.js");
@@ -9437,6 +9712,12 @@ function restoreQueue(entry) {
     return true;
 }
 function playList(ids, start = 0, { shuffle } = {}) {
+    const first = (0, state_js_1.getTrack)(ids[start]);
+    if (first?._local && first._audioMissing) {
+        (0, local_files_js_1.reconnect)(first).then(ok => { if (ok)
+            playList(ids, start, { shuffle }); });
+        return;
+    }
     if ((0, state_js_1.getTrack)(ids[start])?._audioMissing) {
         (0, ui_js_1.toast)('Аудио удалено с устройства. Добавьте исходный файл заново или скачайте его по прежней ссылке.', 'info', 7000);
         return;
@@ -14328,6 +14609,7 @@ exports.settingsView = settingsView;
 exports.duplicatesView = duplicatesView;
 exports.fixView = fixView;
 exports.sidebarPlaylists = sidebarPlaylists;
+const local_files_js_1 = require("./local-files.js");
 const soundcloud_login_js_1 = require("./soundcloud-login.js");
 const music_accounts_js_1 = require("./music-accounts.js");
 const library_extras_js_1 = require("./library-extras.js");
@@ -14588,7 +14870,7 @@ exports.setSongSort = setSongSort;
 function libraryView(tab = 'albums') {
     const d = (0, state_js_1.derived)();
     const tabs = `<nav class="seg-tabs" role="tablist">${TABS.map(([k, n]) => `<a role="tab" aria-selected="${k === tab}" class="${k === tab ? 'active' : ''}" href="#/library/${k}">${n}</a>`).join('')}</nav>`;
-    const actions = native_js_1.isNative ? `<button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}Папка</button>` : `<button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Добавить</button>`;
+    const actions = `<button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Треки</button><button class="btn btn-soft sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}Папка</button>`;
     const title = tab === 'media' ? 'Медиатека' : 'Библиотека';
     const sub = tab === 'media' ? `${(0, util_js_1.plural)(d.albums.length, ['альбом', 'альбома', 'альбомов'])} · ${(0, util_js_1.plural)(d.singles.length, ['сингл', 'сингла', 'синглов'])}` : (0, util_js_1.plural)(d.all.length, ['песня', 'песни', 'песен']);
     let h = pageHead(title, sub, actions) + `<div class="row-btns"><button class="btn btn-soft sm" data-action="listen-later">Послушать позже</button><button class="btn btn-soft sm" data-action="queue-history">История очереди</button><button class="btn btn-soft sm" data-action="music-cache">Скачанная музыка</button></div>` + tabs;
@@ -14951,7 +15233,7 @@ function settingsView() {
         ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
         ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
         ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.21.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.22.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
@@ -14959,7 +15241,8 @@ function settingsView() {
         ${srow('Недавно прослушанное', 'Очистить историю на главной.', `<button class="btn btn-soft sm" data-action="clear-recents">${(0, icons_js_1.icon)('trash')}Очистить</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${srow('Библиотека', native_js_1.isNative ? 'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.' : 'Файлы хранятся только в вашем браузере (IndexedDB).', `<div class="row-btns"><button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Добавить</button><button class="btn btn-soft sm btn-danger" data-action="clear-library">${(0, icons_js_1.icon)('trash')}Очистить</button></div>`)}
+        ${!native_js_1.isNative && window.showDirectoryPicker ? srow('Папка для загрузок', local_files_js_1.destination ? 'Новые загрузки по ссылке и из SoundCloud сохраняются в папку «' + (0, util_js_1.esc)(local_files_js_1.destination.name) + '».' : 'Сейчас загрузки хранятся в плеере. Выберите папку для новых треков по ссылке и из SoundCloud.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="download-folder">${(0, icons_js_1.icon)('folder')}Выбрать папку</button>${local_files_js_1.destination ? '<button class="btn btn-soft sm" data-action="download-folder" data-reset="yes">Хранить в плеере</button>' : ''}</div>`) : ''}
+        ${srow('Библиотека', native_js_1.isNative ? 'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.' : 'Музыка играет из исходной папки. Выберите её повторно, чтобы заменить совпадающие копии ссылками.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Добавить</button>${native_js_1.isNative ? '' : '<button class="btn btn-soft sm" data-action="add-folder">Выбрать папку</button>'}<button class="btn btn-soft sm btn-danger" data-action="clear-library">${(0, icons_js_1.icon)('trash')}Очистить</button></div>`)}
       </div>
   </div>`;
 }
