@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/checks.yml', 'worker/**', 'android/**']
+    paths: ['.github/workflows/checks.yml', 'worker/**', 'android/**', 'web/**']
 permissions:
   contents: read
 jobs:
@@ -38,4 +38,4 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run build
-      - run: gradle -p android testDebugUnitTest --no-daemon
+      - run: gradle -p android testDebugUnitTest assembleDebug --no-daemon
