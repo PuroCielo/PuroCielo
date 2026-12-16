@@ -1,0 +1,34 @@
+name: Ошибка в плеере
+description: Сообщить о сбое или неожиданном поведении
+title: "[Ошибка] "
+body:
+  - type: markdown
+    attributes:
+      value: "Обращение публичное. Уберите личные данные, коды входа и приватные ссылки со снимков экрана и из текста."
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Где возникла ошибка?
+      options: [Android, Windows, Браузер, iPhone, macOS, Linux, Другое]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия плеера, системы и браузера
+      placeholder: "Например, 1.22.0, Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить ошибку?
+      description: Укажите последовательность действий и источник трека, если это важно.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Что произошло и чего вы ожидали?
+    validations:
+      required: true
