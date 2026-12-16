@@ -323,7 +323,7 @@ body.is-playing .is-current .eq i, body.is-playing .q-row.now .eq i { animation:
 .profile { margin: -28px -44px 0; }
 .profile-banner { position: relative; height: clamp(180px, 28vw, 300px); overflow: hidden; border-radius: 0 0 28px 28px; background: #0c0c0c; }
 .profile-banner.default { background: radial-gradient(70% 140% at 85% 0%, var(--accent) 0%, transparent 60%), linear-gradient(120deg, #0a0a0a, #1c1c1f 60%, #3a3a40); }
-.profile-banner img { width: 100%; height: 100%; object-fit: cover; animation: fadeIn .6s both; }
+.profile-banner img { width: 100%; height: 100%; object-fit: cover; }
 .profile-banner .btn { position: absolute; right: 20px; bottom: 18px; }
 .profile-body { padding: 0 44px; max-width: 1000px; }
 .profile-avatar { margin-top: -66px; position: relative; width: fit-content; }
@@ -1069,7 +1069,6 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
   .profile-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 }
 
-.np.from-mini.open { transition:none!important }
 /* Палитры, профиль и экран воспроизведения */
 :root { --sky-a:#b6c8ff; --sky-b:#a694dc; --sky-base:#10111a; }
 :is([data-swatch="aurora"],[data-palette="aurora"]) { --sky-a:#74f1cb; --sky-b:#997bff; --sky-base:#07181a; }
@@ -1097,30 +1096,11 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .palette-grid i { height:38px; border-radius:9px; background:linear-gradient(125deg,var(--sky-a),var(--sky-b)); box-shadow:inset 0 0 0 1px #8884 }
 :root:not(.eco-mode,.no-bg-cover) .bg-fx::before { content:""; position:absolute; inset:-12%; background:radial-gradient(ellipse at 68% 28%,var(--c1,var(--sky-a)),transparent 44%),radial-gradient(ellipse at 36% 75%,var(--sky-b),transparent 46%); opacity:.15 }
 @keyframes cielo-drift { from { transform:translate3d(-5%,0,0) scale(1) } to { transform:translate3d(6%,-5%,0) scale(1.13) } }
-@keyframes cielo-banner { from {transform:scale(1.01)} to {transform:scale(1.12) translateX(2%)} }
 @media(prefers-reduced-motion:no-preference) {
  :root.is-playing:not(.eco-mode,.no-bg-anim,.no-anim,.window-hidden) .bg-fx::before { animation:cielo-drift 23s ease-in-out infinite alternate }
- :root.profile-motion:not(.eco-mode,.no-anim,.window-hidden) .profile-banner img {animation:cielo-banner 18s ease-in-out infinite alternate}
- :root.profile-motion:not(.eco-mode,.no-anim,.window-hidden) .profile-banner.default::before { content:""; position:absolute; inset:-20%; background:radial-gradient(ellipse at 30% 60%,var(--sky-b),transparent 53%); opacity:.55; animation:cielo-drift 12s ease-in-out infinite alternate }
- :root:not(.no-anim) .np.open .np-meta {animation:cielo-rise .45s .1s both}
- :root:not(.no-anim) .np.open .np-ctrl {animation:cielo-rise .5s .14s both}
 }
-@keyframes cielo-rise { from {opacity:0;translate:0 14px} to {opacity:1;translate:0 0} }
 [data-frame="halo"] .avatar {box-shadow:0 0 0 2px var(--sky-a),0 0 22px var(--sky-b)}
 [data-frame="ring"] .avatar {outline:2px solid var(--sky-a);outline-offset:3px}
-.menu-item[role=menuitemcheckbox]::after {content:"";flex:none;margin-left:auto;width:30px;height:18px;border-radius:20px;background:radial-gradient(circle at 9px 50%,white 5px,transparent 6px),#83838e}
-.menu-item[aria-checked=true]::after {background:radial-gradient(circle at 21px 50%,#111 5px,transparent 6px),var(--sky-a)}
-.vinyl #np-art {position:relative;display:grid;place-items:center;container-type:size}
-.vinyl #np-cover {position:relative;width:min(100cqw,100cqh);height:min(100cqw,100cqh);border-radius:50%!important;background:#101014;isolation:isolate;box-shadow:0 18px 38px #0008,inset 0 0 0 2px #ffffff38}
-.vinyl #np-cover>* {position:absolute;inset:30%;width:40%;height:40%;border-radius:50%;overflow:hidden;object-fit:cover}
-.vinyl #np-cover::before,.vinyl #np-cover::after {content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none}
-.vinyl #np-cover::before {background:repeating-radial-gradient(circle,#ffffff10 0 1px,transparent 1px 3px),conic-gradient(from 25deg,#111116,#44444c 11%,#141419 23%,#09090b 40%,#393940 58%,#0b0b0d 72%,#111116);box-shadow:inset 0 0 0 4px #111,inset 0 0 0 5px #ffffff2b}
-.vinyl #np-cover::after {background:radial-gradient(circle,#09090a 0 2%,#ffffff66 2.2% 2.6%,transparent 2.8% 28%,#0009 28.5% 29%,transparent 30%,transparent 66%,#fff2 66.3%,transparent 66.7%)}
-@keyframes cielo-spin { to {rotate:1turn} }
-@media(prefers-reduced-motion:no-preference) {
- .vinyl #np-cover {animation:cielo-spin 7s linear infinite paused}
- .vinyl:not(.no-anim,.window-hidden,.eco-mode) body.is-playing .np.open[data-pane] #np-cover {animation-play-state:running}
-}
 .puro-recap {position:relative;isolation:isolate;overflow:hidden;padding:clamp(20px,4vw,36px);border-radius:24px;color:#fff;background:radial-gradient(ellipse at 108% 16%,var(--sky-b),transparent 65%),#121322;margin:16px 0 22px}
 .puro-recap::after {content:"";position:absolute;z-index:-1;width:65%;aspect-ratio:1;right:-16%;top:-20%;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 14px,#fff2 15px 16px)}
 .recap-copy {overflow-wrap:anywhere;line-height:1.55}
@@ -1128,8 +1108,6 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .recap-copy p {margin:0 0 12px}
 .puro-recap button {margin-top:20px;color:white;background:#18182499;border:1px solid #fff4}
 .sg-title:has(+ .home-order) { scroll-margin-top:82px }
-@media(prefers-reduced-motion:reduce) { .np,.np.open,.np-art { transition:none!important } }
-@supports not (width:1cqw) { .vinyl #np-cover {width:100%;height:auto;aspect-ratio:1} }
 </style>
 </head>
 <body>
@@ -2584,7 +2562,7 @@ addEventListener('drop', async (e) => {
     }
     if (k === 'speed' || k === 'all')
         (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
-    if (['all', 'palette', 'avatarFrame', 'profileMotion', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 (0, state_js_1.on)('sleep', () => {
@@ -3812,9 +3790,8 @@ exports.getLang = getLang;
 const isEn = () => lang === 'en';
 exports.isEn = isEn;
 const D = {
-    'Виниловая пластинка': 'Vinyl record', 'Настроить главную': 'Customize home',
+    'Настроить главную': 'Customize home',
     'Палитра': 'Palette', 'Рамка аватара': 'Avatar frame', 'Сияние': 'Glow', 'Кольцо': 'Ring',
-    'Движение баннера': 'Banner motion', 'Мягкое движение в шапке профиля.': 'Subtle movement in your profile header.',
     'Поделиться итогами': 'Share highlights', 'Итоги скопированы': 'Highlights copied', 'Не удалось поделиться': 'Could not share',
     'Послушать позже': 'Listen later',
     'История очереди': 'Queue history',
@@ -9185,19 +9162,8 @@ function openNP(pane) {
         setPane(pane);
     else
         setPane(isDesktop() ? np.dataset.pane : 'player'); // на телефоне плеер открывается с обложки
-    const miniRect = (0, util_js_1.$)('#mini-open').getBoundingClientRect();
-    const expand = !npOpen && miniRect.width && state_js_1.state.settings.anim && !state_js_1.state.settings.ecoMode &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches && np.animate;
-    if (expand)
-        np.classList.add('from-mini');
     npOpen = true;
     np.classList.add('open');
-    if (expand) {
-        const { top, left, bottom, right } = miniRect;
-        const start = 'inset(' + [top, innerWidth - right, innerHeight - bottom, left].map(n => Math.max(n, 0) + 'px').join(' ') + ' round 24px)';
-        const reveal = np.animate([{ clipPath: start }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { id: 'puro-expand', duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
-        reveal.onfinish = reveal.oncancel = () => np.classList.remove('from-mini');
-    }
     np.setAttribute('aria-hidden', 'false');
     document.body.classList.add('np-open');
     readAccent();
@@ -9211,8 +9177,7 @@ function closeNP() {
     if (!npOpen)
         return false;
     npOpen = false;
-    np.getAnimations?.().filter(a => a.id === 'puro-expand').forEach(a => a.cancel());
-    np.classList.remove('open', 'from-mini');
+    np.classList.remove('open');
     np.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('np-open');
     return true;
@@ -9328,11 +9293,7 @@ function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [
-            { icon: 'disc', label: 'Виниловая пластинка', checked: !!state_js_1.state.settings.vinyl,
-                onClick: () => (0, state_js_1.setSetting)('vinyl', !state_js_1.state.settings.vinyl) },
-            { icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }
-        ];
+        const extra = [{ icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
         if ((0, translate_js_1.canTranslate)(t.lyrics))
             extra.push({ icon: 'translate', label: state_js_1.state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state_js_1.state.settings.lyTranslate = !state_js_1.state.settings.lyTranslate;
@@ -12344,7 +12305,7 @@ const db_js_1 = require("./db.js");
 const track_identity_js_1 = require("./track-identity.js");
 const LS = 'puro.state.v1';
 exports.DEFAULT_SETTINGS = {
-    vinyl: false, palette: 'classic', profileMotion: true, avatarFrame: 'plain',
+    palette: 'classic', avatarFrame: 'plain',
     accent: 'white', // white | gold | rose | sky | mint | violet
     cardSize: 'm', // s | m | l
     homeView: 'rail', // rail | grid | list
@@ -14090,8 +14051,6 @@ function applySettings() {
     r.dataset.accent = 'white';
     r.dataset.palette = s.palette || 'classic';
     r.dataset.frame = s.avatarFrame || 'plain';
-    r.classList.toggle('vinyl', !!s.vinyl);
-    r.classList.toggle('profile-motion', !!s.profileMotion);
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;
     r.dataset.corners = s.corners;
@@ -14410,7 +14369,7 @@ function openMenu(anchor, items, { x, y } = {}) {
     el.setAttribute('role', 'menu');
     el.innerHTML = items.map((it, i) => it.sep
         ? '<div class="menu-sep"></div>'
-        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="${typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem'}" ${typeof it.checked === 'boolean' ? `aria-checked="${it.checked}"` : ''} data-mi="${i}">${it.icon ? (0, icons_js_1.icon)(it.icon) : '<span class="ic"></span>'}<span>${(0, util_js_1.esc)(it.label)}</span></button>`).join('');
+        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="menuitem" data-mi="${i}">${it.icon ? (0, icons_js_1.icon)(it.icon) : '<span class="ic"></span>'}<span>${(0, util_js_1.esc)(it.label)}</span></button>`).join('');
     root.appendChild(el);
     menuEl = el;
     const r = anchor ? anchor.getBoundingClientRect() : { left: x, right: x, top: y, bottom: y, width: 0 };
@@ -15295,7 +15254,6 @@ function settingsView() {
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state_js_1.state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${(0, icons_js_1.icon)('moon')}Тёмная</button><button class="${state_js_1.state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${(0, icons_js_1.icon)('sun')}Светлая</button></div>`)}
         <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic', 'Puro'], ['aurora', 'Aurora'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['sakura', 'Sakura'], ['amoled', 'AMOLED']].map(([key, label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette === key}"><i></i>${label}</button>`).join('')}</div></div>
-        ${srow('Движение баннера', 'Мягкое движение в шапке профиля.', sw('profileMotion', s.profileMotion))}
         ${srow('Рамка аватара', '', seg('avatarFrame', [['plain', 'Нет'], ['halo', 'Сияние'], ['ring', 'Кольцо']], s.avatarFrame))}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', (0, exports.viewSwitch)(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
