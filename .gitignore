@@ -2,3 +2,6 @@ node_modules/
 web/node_modules/
 windows/renderer/
 windows/dist/
+
+ports/stage/
+/downloads/*.exe

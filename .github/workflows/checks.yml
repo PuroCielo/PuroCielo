@@ -1,0 +1,41 @@
+name: Player checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/checks.yml', 'worker/**']
+permissions:
+  contents: read
+jobs:
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: node --test windows/test/*.test.cjs worker/soundcloud/login.test.mjs
+      - working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium --with-deps
+          npm run build
+          npm test
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - run: gradle -p android testDebugUnitTest --no-daemon
