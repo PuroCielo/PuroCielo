@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
-    await check('vinyl menu, playback, persistence and appearance settings', async ctx=>{
+    await check('standard cover, player menu and appearance settings', async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
       await p.evaluate(() => Object.assign(__puro.state.settings, { autoLyrics: false, autoCovers: false, normalize: false }));
@@ -41,28 +41,16 @@ const server = http.createServer((req, res) => {
       await p.evaluate(() => location.hash = '#/library/songs');
       await p.locator('.row[data-track]').first().click(); await p.locator('#m-expand').click();
 
-      const record = p.locator('#np-cover');
-      const toggle = async expected => {
-        await p.locator('#np-more').click();
-        const item = p.getByRole('menuitemcheckbox', {name:'Виниловая пластинка'});
-        assert.equal(await item.getAttribute('aria-checked'), String(!expected));
-        await item.click();
-        await p.waitForFunction(v=>document.documentElement.classList.contains('vinyl')===v,expected);
-      };
-      await toggle(true);
-      await p.waitForFunction(()=>document.body.classList.contains('is-playing'));
-      assert.equal(await record.evaluate(e=>getComputedStyle(e).animationPlayState),'running');
-      await p.evaluate(()=>window.__puroCmd('pause'));
-      await p.waitForFunction(()=>!document.body.classList.contains('is-playing'));
-      assert.equal(await record.evaluate(e=>getComputedStyle(e).animationPlayState),'paused');
       await p.setViewportSize({width:390,height:844});
-      await p.waitForTimeout(800);
-      const box = await record.boundingBox();
-      assert.ok(box.width>100 && Math.abs(box.width-box.height)<2,JSON.stringify(box));
-      await toggle(false);
-      await toggle(true);
-      await p.reload();
-      await p.waitForFunction(()=>document.documentElement.classList.contains('vinyl'));
+      await p.locator('#np.open #np-cover').waitFor();
+      assert.equal(await p.locator('#np').evaluate(e=>getComputedStyle(e).clipPath),'none');
+      await p.locator('#np-more').click();
+      await p.getByText('Звуковые профили', {exact:true}).first().waitFor();
+      assert.equal(await p.locator('.menu-item[role=menuitemcheckbox]').count(),0);
+      await p.locator('#np-close').click();
+      await p.evaluate(()=>location.hash='#/profile');
+      await p.locator('.profile-banner').waitFor();
+      assert.equal(await p.locator('.profile-banner').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
       await p.evaluate(()=>location.hash='#/settings');
       for(const name of ['aurora','midnight','sunset','ocean','sakura','amoled','classic']){
         await p.locator('[data-swatch="'+name+'"]').click();

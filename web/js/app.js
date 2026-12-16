@@ -1118,7 +1118,7 @@ on('settings', k => {
     }
     if (k === 'speed' || k === 'all')
         setSpeed(state.settings.speed);
-    if (['all', 'palette', 'avatarFrame', 'profileMotion', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 on('sleep', () => { if (['profile', 'settings'].includes(route().name))

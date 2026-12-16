@@ -97,8 +97,6 @@ export function applySettings() {
     r.dataset.accent = 'white';
     r.dataset.palette = s.palette || 'classic';
     r.dataset.frame = s.avatarFrame || 'plain';
-    r.classList.toggle('vinyl', !!s.vinyl);
-    r.classList.toggle('profile-motion', !!s.profileMotion);
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;
     r.dataset.corners = s.corners;

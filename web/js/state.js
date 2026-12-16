@@ -5,7 +5,7 @@ import { catalogIdentity, isUploadChannel, trackIdentity } from './track-identit
 
 const LS = 'puro.state.v1';
 export const DEFAULT_SETTINGS = {
-    vinyl: false, palette: 'classic', profileMotion: true, avatarFrame: 'plain',
+    palette: 'classic', avatarFrame: 'plain',
     accent: 'white', // white | gold | rose | sky | mint | violet
     cardSize: 'm', // s | m | l
     homeView: 'rail', // rail | grid | list

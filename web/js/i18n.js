@@ -4,9 +4,8 @@ let lang = 'ru';
 export const getLang = () => lang;
 export const isEn = () => lang === 'en';
 const D = {
-    'Виниловая пластинка': 'Vinyl record', 'Настроить главную': 'Customize home',
+    'Настроить главную': 'Customize home',
     'Палитра': 'Palette', 'Рамка аватара': 'Avatar frame', 'Сияние': 'Glow', 'Кольцо': 'Ring',
-    'Движение баннера': 'Banner motion', 'Мягкое движение в шапке профиля.': 'Subtle movement in your profile header.',
     'Поделиться итогами': 'Share highlights', 'Итоги скопированы': 'Highlights copied', 'Не удалось поделиться': 'Could not share',
     'Послушать позже': 'Listen later',
     'История очереди': 'Queue history',

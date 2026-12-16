@@ -31,7 +31,7 @@ export function openMenu(anchor, items, { x, y } = {}) {
     el.setAttribute('role', 'menu');
     el.innerHTML = items.map((it, i) => it.sep
         ? '<div class="menu-sep"></div>'
-        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="${typeof it.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem'}" ${typeof it.checked === 'boolean' ? `aria-checked="${it.checked}"` : ''} data-mi="${i}">${it.icon ? icon(it.icon) : '<span class="ic"></span>'}<span>${esc(it.label)}</span></button>`).join('');
+        : `<button class="menu-item ${it.danger ? 'danger' : ''}" role="menuitem" data-mi="${i}">${it.icon ? icon(it.icon) : '<span class="ic"></span>'}<span>${esc(it.label)}</span></button>`).join('');
     root.appendChild(el);
     menuEl = el;
     const r = anchor ? anchor.getBoundingClientRect() : { left: x, right: x, top: y, bottom: y, width: 0 };

@@ -559,7 +559,6 @@ export function settingsView() {
       <div class="settings">
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${icon('moon')}Тёмная</button><button class="${state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${icon('sun')}Светлая</button></div>`)}
         <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic','Puro'],['aurora','Aurora'],['midnight','Midnight'],['sunset','Sunset'],['ocean','Ocean'],['sakura','Sakura'],['amoled','AMOLED']].map(([key,label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette===key}"><i></i>${label}</button>`).join('')}</div></div>
-        ${srow('Движение баннера', 'Мягкое движение в шапке профиля.', sw('profileMotion', s.profileMotion))}
         ${srow('Рамка аватара', '', seg('avatarFrame', [['plain','Нет'],['halo','Сияние'],['ring','Кольцо']], s.avatarFrame))}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', viewSwitch(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
