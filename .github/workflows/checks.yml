@@ -16,6 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
+      - name: Check player modules
+        run: |
+          for file in web/js/*.js; do node --input-type=module --check < "$file"; done
       - run: node --test windows/test/*.test.cjs worker/soundcloud/login.test.mjs
       - working-directory: web
         run: |
