@@ -64,10 +64,12 @@ function routeKey(r) {
         return 'stats';
     return r.name;
 }
+import { updatesView } from './views.js';
 function render({ keepScroll = false, restore = null } = {}) {
     const r = route(), y = scrollY;
     let html;
     switch (r.name) {
+        case 'new': html=updatesView();break;
         case 'library':
             html = libraryView(r.arg || 'albums');
             break;

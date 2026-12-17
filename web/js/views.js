@@ -210,10 +210,35 @@ export function continueCard() {
       <div class="cont-actions"><button class="btn btn-primary" data-action="home-continue" data-id="${esc(t.id)}">${icon('play')}Слушать дальше</button>${g && g.tracks.length > 1 ? `<a class="btn btn-soft" href="${albumHref(g.key)}">${icon('disc')}Открыть альбом</a>` : ''}</div></div></section>`;
 }
 const quickBar = () => `<div class="quick"><button class="qbtn" data-action="shuffle-all">${icon('shuffle')}Перемешать всё</button><a class="qbtn" href="#/liked">${icon('heart-fill')}Понравившееся</a><button class="qbtn" data-action="recent-added">${icon('plus')}Недавно добавленные</button></div>`;
+function highlights(){
+    const en=isEn();
+    return `<a class="news-link" href="#/new"><strong>${en?'What’s new':'Что нового'}</strong><span>${en?'Karaoke, Puro Connect and bookmarks':'Караоке, Puro Connect и закладки'}</span><b aria-hidden="true">→</b></a>`;
+}
+export function updatesView(){
+    const en=isEn();
+    const features=en?[
+      ['lyrics','Karaoke','Play a song and choose Karaoke in the ⋯ menu. Word highlighting needs word timestamps.'],
+      ['vol-high','Puro Connect','Open Settings on two devices signed into the same account. Enable remote control on the player.'],
+      ['plus','Track bookmarks','Use the ⋯ menu to save your position and jump back to it.'],
+      ['queue','More like this','Add similar tracks from your library by artist, album or genre.'],
+      ['edit','Appearance','Choose a font, match controls to artwork and rearrange mobile tabs.'],
+      ['playlist','Your playlists','Open a playlist and use ⋯ to choose a photo or restore the collage.']
+    ]:[
+      ['lyrics','Караоке','Включите песню и выберите «⋯ → Караоке». Если в тексте есть метки слов, подсветка следует за вокалом.'],
+      ['vol-high','Puro Connect','Войдите в один аккаунт на двух устройствах. В настройках плеера включите приём команд, а на втором устройстве откройте пульт.'],
+      ['plus','Закладки трека','В меню «⋯» сохраните позицию, чтобы позже вернуться к любимому моменту.'],
+      ['queue','Похожие песни','Через «⋯» добавьте в очередь треки из медиатеки по артисту, альбому и жанру.'],
+      ['edit','Оформление','В настройках выберите шрифт, акцент от обложки и порядок кнопок нижней панели.'],
+      ['playlist','Обложки плейлистов','Откройте плейлист и нажмите «⋯», чтобы выбрать своё фото или вернуть коллаж.']
+    ];
+    return pageHead(en?'What’s new':'Что нового',en?'Web player':'Веб-плеер')+
+      '<div class="news-actions"><a class="btn btn-primary" href="#/settings">'+(en?'Settings':'Настройки')+'</a><a class="btn btn-soft" href="#/home">'+(en?'Home':'Главная')+'</a></div><div class="news-grid">'+
+      features.map(([ic,title,text])=>'<article>'+icon(ic)+'<h2>'+title+'</h2><p>'+text+'</p></article>').join('')+'</div>';
+}
 export function homeView() {
     const d = derived(), mode = state.settings.homeView || 'rail';
     if (!d.all.length)
-        return pageHead('Главная', greeting()) + emptyState();
+        return pageHead('Главная', greeting()) + highlights() + emptyState();
     const hidden = homeHidden();
     const artists = d.artistList.filter(a => a.name !== UNKNOWN); // «Неизвестного артиста» на главной не показываем
     const parts = {
@@ -237,7 +262,7 @@ export function homeView() {
         playlists: () => block(mode, 'Плейлисты', { cards: [likedCard(), ...state.playlists.map(playlistCard), newPlaylistCard()], rows: [likedRow(), ...state.playlists.map(playlistRow), newPlaylistRow()], href: '#/library/playlists', railMax: 14, gridMax: 18, listMax: 8 }),
         artists: () => artists.length ? block(mode, 'Артисты', { cards: artists.map(a => artistCard(a)), rows: artists.map(artistRow), href: '#/library/artists' }) : '',
     };
-    return pageHead('Главная', greeting(), viewSwitch(mode) + `<button class="icon-btn" data-action="edit-home" aria-label="Настроить главную" title="Настроить главную">${icon('edit')}</button>`) + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
+    return pageHead('Главная', greeting(), viewSwitch(mode) + `<button class="icon-btn" data-action="edit-home" aria-label="Настроить главную" title="Настроить главную">${icon('edit')}</button>`) + highlights() + homeOrder().filter(k => !hidden.has(k)).map(k => parts[k]()).join('');
 }
 const TABS = [['media', 'Медиатека'], ['albums', 'Альбомы'], ['singles', 'Синглы'], ['playlists', 'Плейлисты'], ['artists', 'Артисты'], ['songs', 'Песни']];
 export let songSort = 'title';

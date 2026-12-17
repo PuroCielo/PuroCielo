@@ -31,6 +31,15 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('web updates on empty home and settings',async ctx=>{
+      ctx.setDefaultTimeout(7500);
+      const p=await ctx.newPage();await p.goto(base+'/app/#/home');
+      await p.locator('.news-link').click();
+      await p.locator('.news-grid article').first().waitFor();
+      assert.equal(await p.locator('.news-grid article').count(),6);
+      await p.locator('.news-actions a[href="#/settings"]').click();
+      await p.locator('[data-action="connect-player"]').first().waitFor();
+    });
     await check('listening device profiles and custom playlist covers',async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p=await ctx.newPage();await p.goto(base+'/app/#/settings');

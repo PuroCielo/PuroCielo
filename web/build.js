@@ -44,7 +44,8 @@ if (!shell.includes(LINK_CSS) || !shell.includes(SCRIPT)) { console.error('index
 const single = shell.replace(LINK_CSS, () => '<style>\n' + css.trim() + '\n</style>').replace(SCRIPT, () => '<script>\n' + out.trim() + '\n</script>');
 wr(path.join(APP, 'index.html'), single);
 // для app/ офлайн-кэш — только сама страница, манифест и иконки
-wr(path.join(APP, 'sw.js'), sw.replace(/'css\/styles\.css', 'dist\/app\.js', /, ''));
+const revision = require('node:crypto').createHash('sha256').update(single.replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
+wr(path.join(APP, 'sw.js'), sw.replace('puro-' + VERSION, 'puro-web-' + VERSION + '-' + revision).replace(/'css\/styles\.css', 'dist\/app\.js', /, ''));
 wr(path.join(APP, 'manifest.webmanifest'), manifest);
 for (const ic of fs.readdirSync(path.join(WWW, 'icons'))) {
   fs.mkdirSync(path.join(APP, 'icons'), { recursive: true });
