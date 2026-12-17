@@ -3,6 +3,7 @@
 (function () {
   var KEY = 'puro.site.lang';
   var D = {
+    'Новое в веб-плеере · Караоке и Puro Connect →': 'New in the web player · Karaoke and Puro Connect →',
     'Конфиденциальность': 'Privacy (RU)',
     'Обновляете старый APK?': 'Updating an older APK?',
     'Если Android сообщает о несовместимой подписи, сначала синхронизируйте нужные данные с аккаунтом. Только после этого переустанавливайте приложение. Локальная история прослушиваний не синхронизируется.': 'If Android reports an incompatible signature, sync the data you need with your account first. Only then reinstall the app. Local listening history is not synced.',

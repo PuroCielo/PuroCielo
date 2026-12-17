@@ -1,7 +1,33 @@
-const V = 'puro-1.22.0', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+const V = 'puro-web-1.22.0-92072e964ce9', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+self.addEventListener('install', e => e.waitUntil((async () => {
+    const cache = await caches.open(V);
+    await cache.addAll(FILES.map(path => new Request(new URL(path,self.registration.scope),{cache:'reload'})));
+    await self.skipWaiting();
+})()));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+    for(const key of await caches.keys()){
+        if(key!==V && /^puro-(?:web-)?\d+\.\d+\.\d+(?:-[a-f0-9]+)?$/.test(key))await caches.delete(key);
+    }
+    await self.clients.claim();
+})()));
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request)));
+    const req=e.request;
+    if(req.method!=='GET'||!req.url.startsWith(self.registration.scope))return;
+    const url=new URL(req.url);
+    const path=FILES.find(f=>new URL(f,self.registration.scope).pathname===url.pathname);
+    if(!path)return;
+    const html=path==='./'||path==='index.html';
+    const key=new URL(html?'index.html':path,self.registration.scope).href;
+    e.respondWith((async()=>{
+        const cache=await caches.open(V);
+        try{
+            const res=await fetch(req,html?{cache:'no-cache'}:{});
+            if(res.ok && res.status===200)await cache.put(key,res.clone()).catch(()=>{});
+            return res;
+        }catch(error){
+            const saved=await cache.match(key);
+            if(saved)return saved;
+            throw error;
+        }
+    })());
 });
