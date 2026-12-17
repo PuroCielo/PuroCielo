@@ -1109,7 +1109,10 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .pc-panel label input {width:100%;accent-color:var(--accent)}
 #np-art{touch-action:pan-y}
 .menu {max-height:calc(100dvh - 26px - var(--android-top,0px));overflow-y:auto;overscroll-behavior:contain}
-#leave-special {display:none}
+.np-top-mid{display:flex;align-items:center;gap:6px;min-width:0}
+#leave-special,#sing-play {display:none}
+.np.sing-mode #sing-play{display:inline-flex}
+@media(max-width:380px){#leave-special{padding:7px 9px;font-size:12px}}
 .np:is(.focus-mode,.sing-mode) #leave-special {display:inline-flex}
 .np.focus-mode .np-body,.np.sing-mode .np-body {display:flex;justify-content:center;align-items:center}
 .np.focus-mode .np-side,.np.sing-mode .np-player,.np.focus-mode :is(.np-chips,.np-viz,#np-edit,#np-lyr-toggle,.np-album),.np.sing-mode .pane-queue {display:none!important}

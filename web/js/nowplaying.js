@@ -42,7 +42,7 @@ function initIcons() {
     [['m-shuffle', 'shuffle'], ['m-prev', 'prev'], ['m-next', 'next'], ['m-repeat', 'repeat'], ['m-like', 'heart'], ['m-lyrics', 'lyrics'], ['m-queue', 'queue'], ['m-expand', 'chev-up'], ['m-pip', 'pip'],
         ['mm-next', 'next'], ['np-close', 'chev-down'], ['np-more', 'more'], ['np-like', 'heart'], ['n-shuffle', 'shuffle'], ['n-prev', 'prev'], ['n-next', 'next'], ['n-repeat', 'repeat'],
         ['n-vol-hi', 'vol-high'], ['np-edit', 'edit'], ['np-pane-toggle', 'lyrics']].forEach(([a, b]) => setIc(a, b));
-    ['m-play', 'mm-play', 'n-play'].forEach(id => setIc(id, 'play'));
+    ['m-play', 'mm-play', 'n-play','sing-play'].forEach(id => setIc(id, 'play'));
     syncVolume();
     syncTheme();
 }
@@ -600,6 +600,7 @@ export function initPlayerUI() {
         const extra = [
             {icon:'lyrics',label:np.classList.contains('sing-mode')?'Выйти из караоке':'Караоке',onClick:()=>{
                 if(np.classList.contains('sing-mode')){np.classList.remove('sing-mode');setPane('player');return}
+                if(np.classList.contains('focus-mode')&&document.fullscreenElement===document.documentElement)document.exitFullscreen();
                 np.classList.remove('focus-mode');
                 if(!lyricsOn()){state.settings.showLyrics=true;save();emit('settings','showLyrics')}
                 setPane('lyrics');np.classList.add('sing-mode');
@@ -626,7 +627,7 @@ export function initPlayerUI() {
     });
     // свайп вниз по Now Playing на мобильных
     document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)np.classList.remove('focus-mode')});
-    $('#leave-special').onclick=()=>{np.classList.remove('focus-mode','sing-mode');if(document.fullscreenElement===document.documentElement)document.exitFullscreen();setPane('player')};
+    $('#leave-special').onclick=()=>{if(np.classList.contains('focus-mode')&&document.fullscreenElement===document.documentElement)document.exitFullscreen();np.classList.remove('focus-mode','sing-mode');setPane('player')};
     const art = $('#np-art');
     let swipe=null;
     art.addEventListener('touchstart',e=>{swipe=e.touches.length===1?e.touches[0]:null},{passive:true});

@@ -31,6 +31,26 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('listening device profiles and custom playlist covers',async ctx=>{
+      ctx.setDefaultTimeout(7500);
+      const p=await ctx.newPage();await p.goto(base+'/app/#/settings');
+      await p.evaluate(()=>{__puro.state.settings.deviceEQ=true;window.__puroOutput('headset1','A',false)});
+      await p.locator('[data-k="eq"][data-v="bass"]').click();
+      await p.evaluate(()=>window.__puroOutput('headset2','B',false));
+      assert.notEqual(await p.evaluate(()=>__puro.state.settings.eq),'bass');
+      await p.locator('[data-k="eq"][data-v="vocal"]').click();
+      await p.evaluate(()=>window.__puroOutput('headset1','A',false));
+      assert.equal(await p.evaluate(()=>__puro.state.settings.eq),'bass');
+      await p.evaluate(()=>{__puro.state.playlists.push({id:'cover-test',name:'Test',ids:[],created:Date.now()});location.hash='#/playlist/cover-test'});
+      await p.locator('[data-action="playlist-menu"][data-id="cover-test"]').first().click();
+      const chooser=p.waitForEvent('filechooser');
+      await p.getByRole('menuitem',{name:'Выбрать обложку'}).click();
+      await (await chooser).setFiles(path.join(root,'icons/icon-192.png'));
+      await p.waitForFunction(()=>__puro.state.covers.a['playlist:cover-test']?.startsWith('data:image/'));
+      await p.locator('[data-action="playlist-menu"][data-id="cover-test"]').first().click();
+      await p.getByRole('menuitem',{name:'Вернуть коллаж'}).click();
+      await p.waitForFunction(()=>!__puro.state.covers.a['playlist:cover-test']);
+    });
     await check('listening modes, word gaps, bookmarks, tabs and swipe', async ctx=>{
       ctx.setDefaultTimeout(6000);
       const p=await ctx.newPage();await p.setViewportSize({width:390,height:844});

@@ -73,7 +73,7 @@ export function initBgFx() {
         root.classList.toggle('has-glow', !!cols);
     };
     const paintCover = async () => {
-        const t = current(), url = state.settings.bgCover !== false && !state.settings.ecoMode ? t?.cover || null : null;
+        const t = current(), url = (state.settings.bgCover !== false || state.settings.coverAccent) && !state.settings.ecoMode ? t?.cover || null : null;
         if (cover) {
             cover.style.backgroundImage = t?.cover ? `url("${t.cover}")` : '';
             cover.classList.toggle('on', !!t?.cover);
@@ -120,6 +120,8 @@ export function initBgFx() {
     paintTop();
     setPalette(null);
     on('track', paintCover);
+    on('covers',paintCover);
+    on('settings',k=>{if(k==='coverAccent')paintCover()});
     on('state', sync);
     on('settings', k => { if (k === 'bgCover' || k === 'ecoMode' || k === 'all') {
         lastUrl = undefined;

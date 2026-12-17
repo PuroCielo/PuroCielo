@@ -10,7 +10,7 @@ export const tabs = {
 };
 export function bottomTabs(){
  const keys=state.settings.bottomTabs;
- const chosen=Array.isArray(keys)&&keys.length===4&&new Set(keys).size===4&&keys.every(k=>Object.hasOwn(tabs,k))?keys:['home','search','library','profile'];
+ const chosen=Array.isArray(keys)&&keys.length===4&&new Set(keys).size===4&&keys.every(k=>Object.prototype.hasOwnProperty.call(tabs,k))?keys:['home','search','library','profile'];
  return chosen.map(k=>[k,...tabs[k]]);
 }
 export function editTabs(){

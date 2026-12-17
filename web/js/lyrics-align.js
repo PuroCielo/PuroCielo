@@ -61,17 +61,16 @@ async function wavFor(track, valid) {
     return { wav: bytes, duration: decoded.duration };
 }
 export function alignPlainOnce(){
-    if(!enabled)return toggleLocalAlignment();
     attempted.delete(current());return processCurrent(true);
 }
 async function processCurrent(manual=false) {
     const track = current(), lyrics = track?.lyrics;
-    if (!canAlignLocally() || !enabled || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual!==true) || attempted.get(track) === lyrics.text) return;
+    if (!canAlignLocally() || (!enabled && manual!==true) || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual!==true) || attempted.get(track) === lyrics.text) return;
     busy = true; progressTrack = track; progress = 'Подготовка аудио…';
     emit('alignment-state');
     attempted.set(track, lyrics.text);
     const revision = track._lyRevision || 0, token = generation;
-    const valid = () => enabled && generation === token && state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
+    const valid = () => (enabled || manual===true) && generation === token && state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
     try {
         const key = 'local-alignment-v1:' + track.id;
         const cached = await lyGet(key);

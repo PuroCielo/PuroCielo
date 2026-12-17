@@ -77,7 +77,10 @@ export function openConnect(){
         const b=e.target.closest('button');if(!b)return;
         const op=b.dataset.op;
         if(op==='stop'){stopHost();latest=null;draw();return}
-        if(op==='host'){startHost(api);draw();return}
+        if(op==='host'){
+            if(!current())return toast('Выберите трек на этом устройстве','info');
+            startHost(api);draw();return
+        }
         if(!fresh(latest))return draw();
         if(op!=='take')return send(op,latest.queue[b.dataset.i]);
         const r=latest, map=new Map([...state.tracks.values()].filter(t=>!t._audioMissing).map(t=>[pkeyOf(t),t.id]));

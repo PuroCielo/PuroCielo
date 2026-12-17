@@ -360,7 +360,7 @@ export function renamePlaylist(pid, name) {
     save();
     emit('playlists');
 }
-export function deletePlaylist(pid) { state.playlists = state.playlists.filter(x => x.id !== pid); save(); emit('playlists'); }
+export function deletePlaylist(pid) { if(state.covers.a['playlist:'+pid]){delete state.covers.a['playlist:'+pid];saveCovers()} state.playlists = state.playlists.filter(x => x.id !== pid); save(); emit('playlists'); }
 export function toggleLike(id) {
     const on_ = !state.likes.has(id);
     on_ ? state.likes.add(id) : state.likes.delete(id);

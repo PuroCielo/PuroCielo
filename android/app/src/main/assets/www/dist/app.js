@@ -1814,7 +1814,7 @@ function initBgFx() {
         root.classList.toggle('has-glow', !!cols);
     };
     const paintCover = async () => {
-        const t = (0, player_js_1.current)(), url = state_js_1.state.settings.bgCover !== false && !state_js_1.state.settings.ecoMode ? t?.cover || null : null;
+        const t = (0, player_js_1.current)(), url = (state_js_1.state.settings.bgCover !== false || state_js_1.state.settings.coverAccent) && !state_js_1.state.settings.ecoMode ? t?.cover || null : null;
         if (cover) {
             cover.style.backgroundImage = t?.cover ? `url("${t.cover}")` : '';
             cover.classList.toggle('on', !!t?.cover);
@@ -1863,6 +1863,9 @@ function initBgFx() {
     paintTop();
     setPalette(null);
     (0, state_js_1.on)('track', paintCover);
+    (0, state_js_1.on)('covers', paintCover);
+    (0, state_js_1.on)('settings', k => { if (k === 'coverAccent')
+        paintCover(); });
     (0, state_js_1.on)('state', sync);
     (0, state_js_1.on)('settings', k => {
         if (k === 'bgCover' || k === 'ecoMode' || k === 'all') {
@@ -2008,6 +2011,8 @@ function openConnect() {
             return;
         }
         if (op === 'host') {
+            if (!(0, player_js_1.current)())
+                return (0, ui_js_1.toast)('Выберите трек на этом устройстве', 'info');
             startHost(api);
             draw();
             return;
@@ -4705,7 +4710,7 @@ exports.tabs = {
 };
 function bottomTabs() {
     const keys = state_js_1.state.settings.bottomTabs;
-    const chosen = Array.isArray(keys) && keys.length === 4 && new Set(keys).size === 4 && keys.every(k => Object.hasOwn(exports.tabs, k)) ? keys : ['home', 'search', 'library', 'profile'];
+    const chosen = Array.isArray(keys) && keys.length === 4 && new Set(keys).size === 4 && keys.every(k => Object.prototype.hasOwnProperty.call(exports.tabs, k)) ? keys : ['home', 'search', 'library', 'profile'];
     return chosen.map(k => [k, ...exports.tabs[k]]);
 }
 function editTabs() {
@@ -5269,14 +5274,12 @@ async function wavFor(track, valid) {
     return { wav: bytes, duration: decoded.duration };
 }
 function alignPlainOnce() {
-    if (!enabled)
-        return toggleLocalAlignment();
     attempted.delete((0, player_js_1.current)());
     return processCurrent(true);
 }
 async function processCurrent(manual = false) {
     const track = (0, player_js_1.current)(), lyrics = track?.lyrics;
-    if (!(0, exports.canAlignLocally)() || !enabled || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual !== true) || attempted.get(track) === lyrics.text)
+    if (!(0, exports.canAlignLocally)() || (!enabled && manual !== true) || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual !== true) || attempted.get(track) === lyrics.text)
         return;
     busy = true;
     progressTrack = track;
@@ -5284,7 +5287,7 @@ async function processCurrent(manual = false) {
     (0, state_js_1.emit)('alignment-state');
     attempted.set(track, lyrics.text);
     const revision = track._lyRevision || 0, token = generation;
-    const valid = () => enabled && generation === token && state_js_1.state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
+    const valid = () => (enabled || manual === true) && generation === token && state_js_1.state.tracks.get(track.id) === track && track.lyrics === lyrics && (track._lyRevision || 0) === revision;
     try {
         const key = 'local-alignment-v1:' + track.id;
         const cached = await (0, db_js_1.lyGet)(key);
@@ -7772,7 +7775,7 @@ function initIcons() {
     [['m-shuffle', 'shuffle'], ['m-prev', 'prev'], ['m-next', 'next'], ['m-repeat', 'repeat'], ['m-like', 'heart'], ['m-lyrics', 'lyrics'], ['m-queue', 'queue'], ['m-expand', 'chev-up'], ['m-pip', 'pip'],
         ['mm-next', 'next'], ['np-close', 'chev-down'], ['np-more', 'more'], ['np-like', 'heart'], ['n-shuffle', 'shuffle'], ['n-prev', 'prev'], ['n-next', 'next'], ['n-repeat', 'repeat'],
         ['n-vol-hi', 'vol-high'], ['np-edit', 'edit'], ['np-pane-toggle', 'lyrics']].forEach(([a, b]) => setIc(a, b));
-    ['m-play', 'mm-play', 'n-play'].forEach(id => setIc(id, 'play'));
+    ['m-play', 'mm-play', 'n-play', 'sing-play'].forEach(id => setIc(id, 'play'));
     syncVolume();
     syncTheme();
 }
@@ -8376,6 +8379,8 @@ function initPlayerUI() {
                         setPane('player');
                         return;
                     }
+                    if (np.classList.contains('focus-mode') && document.fullscreenElement === document.documentElement)
+                        document.exitFullscreen();
                     np.classList.remove('focus-mode');
                     if (!lyricsOn()) {
                         state_js_1.state.settings.showLyrics = true;
@@ -8414,8 +8419,8 @@ function initPlayerUI() {
     // свайп вниз по Now Playing на мобильных
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement)
         np.classList.remove('focus-mode'); });
-    (0, util_js_1.$)('#leave-special').onclick = () => { np.classList.remove('focus-mode', 'sing-mode'); if (document.fullscreenElement === document.documentElement)
-        document.exitFullscreen(); setPane('player'); };
+    (0, util_js_1.$)('#leave-special').onclick = () => { if (np.classList.contains('focus-mode') && document.fullscreenElement === document.documentElement)
+        document.exitFullscreen(); np.classList.remove('focus-mode', 'sing-mode'); setPane('player'); };
     const art = (0, util_js_1.$)('#np-art');
     let swipe = null;
     art.addEventListener('touchstart', e => { swipe = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
@@ -11805,7 +11810,10 @@ function renamePlaylist(pid, name) {
     save();
     (0, exports.emit)('playlists');
 }
-function deletePlaylist(pid) { exports.state.playlists = exports.state.playlists.filter(x => x.id !== pid); save(); (0, exports.emit)('playlists'); }
+function deletePlaylist(pid) { if (exports.state.covers.a['playlist:' + pid]) {
+    delete exports.state.covers.a['playlist:' + pid];
+    saveCovers();
+} exports.state.playlists = exports.state.playlists.filter(x => x.id !== pid); save(); (0, exports.emit)('playlists'); }
 function toggleLike(id) {
     const on_ = !exports.state.likes.has(id);
     on_ ? exports.state.likes.add(id) : exports.state.likes.delete(id);
