@@ -96,6 +96,8 @@ export function applySettings() {
     const r = document.documentElement, s = state.settings;
     r.dataset.accent = 'white';
     r.dataset.palette = s.palette || 'classic';
+    r.dataset.font=s.playerFont||'default';
+    r.classList.toggle('cover-accent',!!s.coverAccent);
     r.dataset.frame = s.avatarFrame || 'plain';
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;

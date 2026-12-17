@@ -1,6 +1,8 @@
 import { showAudioProfiles } from './library-extras.js';
+import {markers,similar} from './listening.js';
+import {openConnect} from './connect.js';
 import { loadTiming, lyricTime, audioTime, openLyricsTiming } from './lyrics-timing.js';
-import { alignmentProgress, canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
+import { alignPlainOnce, alignmentProgress, canAlignLocally, localAlignmentEnabled, toggleLocalAlignment, refineCurrentLyrics, localAlignmentBusy, cancelLocalAlignment } from './lyrics-align.js';
 import { cachedTranslation, canTranslate, loadTranslation } from './translate.js';
 import { P, audio, clearUpcoming, current, cycleRepeat, getAnalyser, isPlaying, next, playTrackInQueue, prev, removeFromQueue, seek, setVolume, toggle, toggleMute, toggleShuffle } from './player.js';
 import { derived, emit, getTrack, hasOwnCover, on, save, setTrackCover, state, toggleLike } from './state.js';
@@ -199,7 +201,7 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${esc(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${canAlignLocally() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${canAlignLocally() ? `<button class="btn btn-soft sm" data-ly="local-align">${localAlignmentEnabled() && ly.source==='genius' ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${esc(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
@@ -230,15 +232,12 @@ function editLyrics() {
 }
 // Времена слов внутри строки: если в .lrc есть метки слов — берём их, иначе делим строку пропорционально длине слов
 function wordTimes(i) {
-    const l = lines[i], next = lines[i + 1], ws = l.text.split(' ');
+    const l = lines[i], next = lines[i + 1], ws = l.text.trim().split(/\s+/);
     const gap = next ? next.t - l.t : 6;
     // метки слов уже есть (enhanced LRC или выравнивание по звуку)
     if (l.words && l.words.length === ws.length)
         return l.words.map((w, k) => ({ a: w.t, b: w.b || (l.words[k + 1] ? l.words[k + 1].t : l.t + Math.min(gap, 4)), held: !!w.held }));
-    const sing = clamp(l.text.length * 0.07 + 0.5, 1.2, 9), dur = Math.max(0.6, Math.min(sing, gap * 0.94));
-    const wt = ws.map(w => Math.max(2, w.length)), sum = wt.reduce((x, y) => x + y, 0);
-    let acc = 0;
-    return wt.map(w => { const a = l.t + dur * acc / sum; acc += w; return { a, b: l.t + dur * acc / sum, held: false }; });
+    return [];
 }
 function updateLyrics(t, force) {
     if (lyType !== 'synced' || !lines.length)
@@ -253,7 +252,7 @@ function updateLyrics(t, force) {
         lyEls.forEach((el, i) => {
             el.classList.toggle('active', i === idx);
             el.classList.toggle('past', i < idx);
-            el.classList.toggle('wordsync', !!(lines[i].words && lines[i].words.length === lines[i].text.trim().split(/\s+/).length));
+            el.classList.toggle('wordsync', !!(lines[i].words && lines[i].words.length === lines[i].text.trim().split(/\s+/).length && lines[i].words.every((w,j,list)=> Number.isFinite(w.t) && w.t>=0 && (!j||w.t>list[j-1].t) && (w.b==null||w.b>w.t)) && (lines[i].conf==null || lines[i].conf>=0.5)));
             el.dataset.d = Math.min(Math.abs(i - idx), 5);
             if (i !== idx)
                 el.querySelectorAll('.w').forEach(w => w.style.removeProperty('--wp'));
@@ -271,11 +270,11 @@ function updateLyrics(t, force) {
     // подсвечивается только слово, которое поётся сейчас; спетые чуть светлее, будущие приглушены
     let cur = -1;
     for (let k = 0; k < ws.length && wTimes[k]; k++)
-        if (t >= wTimes[k].a)
+        if (t >= wTimes[k].a && t < wTimes[k].b)
             cur = k;
     if (cur !== wLast[0]) {
         wLast[0] = cur;
-        ws.forEach((w, k) => { w.classList.toggle('cur', k === cur); w.classList.toggle('sung', k < cur); w.classList.toggle('held', k === cur && !!wTimes[k].held); });
+        ws.forEach((w, k) => { w.classList.toggle('cur', k === cur); w.classList.toggle('sung', k < cur || (cur < 0 && t >= wTimes[k]?.b)); w.classList.toggle('held', k === cur && !!wTimes[k].held); });
     }
 }
 ['wheel', 'touchmove'].forEach(ev => lyBox.addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
@@ -432,6 +431,8 @@ export function toggleLyrics() {
     updateLyrics(audio.currentTime, true);
 }
 export function setPane(p) {
+    if(p!=='lyrics')np.classList.remove('sing-mode');
+    if(p!=='player' && np.classList.contains('focus-mode')){np.classList.remove('focus-mode');if(document.fullscreenElement===document.documentElement)document.exitFullscreen()}
     if (p === 'lyrics' && !lyricsOn())
         p = 'player';
     const changed = np.dataset.pane !== p;
@@ -490,7 +491,8 @@ export function closeNP() {
     if (!npOpen)
         return false;
     npOpen = false;
-    np.classList.remove('open');
+    if(np.classList.contains('focus-mode') && document.fullscreenElement===document.documentElement)document.exitFullscreen();
+    np.classList.remove('open','focus-mode','sing-mode');
     np.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('np-open');
     return true;
@@ -595,7 +597,24 @@ export function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [
+            {icon:'lyrics',label:np.classList.contains('sing-mode')?'Выйти из караоке':'Караоке',onClick:()=>{
+                if(np.classList.contains('sing-mode')){np.classList.remove('sing-mode');setPane('player');return}
+                np.classList.remove('focus-mode');
+                if(!lyricsOn()){state.settings.showLyrics=true;save();emit('settings','showLyrics')}
+                setPane('lyrics');np.classList.add('sing-mode');
+                renderLyrics(t);updateLyrics(audio.currentTime,true);
+                if(!t.lyrics?.lines?.some(l=>l.words?.length))toast(canAlignLocally()?'Для разметки слов запустите синхронизацию в тексте':'Для подсветки слов нужен Enhanced LRC или разметка с компьютера','info',5500);
+            }},
+            {icon:'disc',label:np.classList.contains('focus-mode')?'Обычный режим':'Во весь экран',onClick:()=>{
+                np.classList.remove('sing-mode');setPane('player');
+                if(np.classList.toggle('focus-mode'))document.documentElement.requestFullscreen?.().catch(()=>{});
+                else if(document.fullscreenElement===document.documentElement)document.exitFullscreen();
+            }},
+            {icon:'plus',label:'Закладки трека',onClick:()=>markers(t)},
+            {icon:'queue',label:'Добавить похожие песни',onClick:()=>similar(t)},
+            {icon:'vol-high',label:'Puro Connect',onClick:openConnect},
+            {icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
         if (canTranslate(t.lyrics))
             extra.push({ icon: 'translate', label: state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state.settings.lyTranslate = !state.settings.lyTranslate;
@@ -606,6 +625,21 @@ export function initPlayerUI() {
         trackMenu(e.currentTarget, t.id, { np: true, extra });
     });
     // свайп вниз по Now Playing на мобильных
+    document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)np.classList.remove('focus-mode')});
+    $('#leave-special').onclick=()=>{np.classList.remove('focus-mode','sing-mode');if(document.fullscreenElement===document.documentElement)document.exitFullscreen();setPane('player')};
+    const art = $('#np-art');
+    let swipe=null;
+    art.addEventListener('touchstart',e=>{swipe=e.touches.length===1?e.touches[0]:null},{passive:true});
+    art.addEventListener('touchcancel',()=>{swipe=null});
+    art.addEventListener('touchend',e=>{
+        if(!swipe)return;
+        const dx=e.changedTouches[0].clientX-swipe.clientX,dy=e.changedTouches[0].clientY-swipe.clientY;
+        swipe=null;
+        if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.6){
+            y0=null;
+            if(dx<0)next();else if(P.idx>0)playTrackInQueue(P.idx-1);else prev();
+        }
+    },{passive:true});
     let y0 = null;
     np.addEventListener('touchstart', e => { y0 = e.target.closest('.pane') ? null : e.touches[0].clientY; }, { passive: true });
     np.addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 110)
@@ -644,7 +678,7 @@ lyBox.addEventListener('click', e => {
     ensureLyrics(current(), { retryMiss: true });
 });
 
-lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="local-align"]')) toggleLocalAlignment(); });
+lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="local-align"]')) current()?.lyrics?.source==='genius'?toggleLocalAlignment():alignPlainOnce(); });
 
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="refine"]')) refineCurrentLyrics(); });
 

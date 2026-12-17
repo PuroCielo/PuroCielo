@@ -57,10 +57,11 @@ export const artistArt = a => a.cover ? cov(a.cover, a.key, 'round') : `<div cla
 const artistCard = (a, { sub = true } = {}) => `<article class="card card-artist" tabindex="0" role="link" data-nav="${artistHref(a.key)}">
   <div class="card-art round">${artistArt(a)}<button class="play-fab" data-action="play-artist" data-key="${esc(a.key)}" aria-label="Играть">${icon('play')}</button></div>
   <h3 class="card-title center">${esc(a.name)}</h3>${sub ? `<p class="card-sub center">${plural(a.tracks.length, ['песня', 'песни', 'песен'])}</p>` : ''}</article>`;
+const playlistArt=(p,ts,cls='')=>state.covers.a['playlist:'+p.id]?cov(state.covers.a['playlist:'+p.id],p.id,cls):mosaic(ts,p.id,cls);
 const playlistCard = p => {
     const ts = playlistTracks(p);
     return `<article class="card" tabindex="0" role="link" data-nav="#/playlist/${p.id}">
-  <div class="card-art">${mosaic(ts, p.id)}<button class="play-fab" data-action="play-playlist" data-id="${p.id}" aria-label="Играть">${icon('play')}</button></div>
+  <div class="card-art">${playlistArt(p,ts)}<button class="play-fab" data-action="play-playlist" data-id="${p.id}" aria-label="Играть">${icon('play')}</button></div>
   <h3 class="card-title">${esc(p.name)}</h3><p class="card-sub">${plural(ts.length, ['песня', 'песни', 'песен'])}</p></article>`;
 };
 const likedCard = () => `<article class="card" tabindex="0" role="link" data-nav="#/liked">
@@ -87,7 +88,7 @@ const lrow = ({ cover, title, sub, nav, act, round }) => `<article class="lrow" 
 const albumRow = (g, single) => lrow({ cover: cov(g.cover, g.key), title: g.name, nav: albumHref(g.key), act: `data-action="play-album" data-key="${esc(g.key)}"`,
     sub: `${artistLinks(g.artists)}${single ? ' · ' + (g.tracks.length === 1 ? 'Сингл' : 'EP') : g.year ? ' · ' + esc(g.year) : ''}` });
 const artistRow = a => lrow({ cover: artistArt(a), round: true, title: a.name, nav: artistHref(a.key), act: `data-action="play-artist" data-key="${esc(a.key)}"`, sub: plural(a.tracks.length, ['песня', 'песни', 'песен']) });
-const playlistRow = p => { const ts = playlistTracks(p); return lrow({ cover: mosaic(ts, p.id), title: p.name, nav: `#/playlist/${p.id}`, act: `data-action="play-playlist" data-id="${p.id}"`, sub: plural(ts.length, ['песня', 'песни', 'песен']) }); };
+const playlistRow = p => { const ts = playlistTracks(p); return lrow({ cover: playlistArt(p,ts), title: p.name, nav: `#/playlist/${p.id}`, act: `data-action="play-playlist" data-id="${p.id}"`, sub: plural(ts.length, ['песня', 'песни', 'песен']) }); };
 const likedRow = () => lrow({ cover: `<div class="cov liked-cov">${icon('heart-fill')}</div>`, title: 'Понравившееся', nav: '#/liked', act: 'data-action="play-liked"', sub: plural(state.likes.size, ['песня', 'песни', 'песен']) });
 const newPlaylistRow = () => lrow({ cover: `<div class="cov new-cov">${icon('plus')}</div>`, title: 'Новый плейлист', act: 'new-playlist', sub: 'Создать' });
 export function trackRow(t, i, lid, o = {}) {
@@ -385,7 +386,7 @@ export function playlistView(id) {
     if (!p)
         return notFound();
     const tracks = playlistTracks(p);
-    return playlistLike({ id: p.id, name: p.name, tracks, eyebrow: 'Плейлист', art: mosaic(tracks, p.id), bg: tracks.find(t => t.cover)?.cover,
+    return playlistLike({ id: p.id, name: p.name, tracks, eyebrow: 'Плейлист', art: playlistArt(p,tracks), bg: state.covers.a['playlist:'+p.id] || tracks.find(t => t.cover)?.cover,
         emptyHTML: `<div class="empty compact"><div class="empty-icon">${icon('playlist')}</div><h2>Плейлист пуст</h2><p>Откройте меню «⋯» у любого трека и выберите «Добавить в плейлист».</p></div>` });
 }
 export function likedView() {
@@ -560,6 +561,11 @@ export function settingsView() {
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${icon('moon')}Тёмная</button><button class="${state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${icon('sun')}Светлая</button></div>`)}
         <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic','Puro'],['aurora','Aurora'],['midnight','Midnight'],['sunset','Sunset'],['ocean','Ocean'],['sakura','Sakura'],['amoled','AMOLED']].map(([key,label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette===key}"><i></i>${label}</button>`).join('')}</div></div>
         ${srow('Рамка аватара', '', seg('avatarFrame', [['plain','Нет'],['halo','Сияние'],['ring','Кольцо']], s.avatarFrame))}
+        ${srow('Акцент от обложки','Цвет кнопок и ползунков меняется вместе с треком.',sw('coverAccent',s.coverAccent))}
+        ${srow('Шрифт','Выберите начертание интерфейса.',seg('playerFont',[['default','Puro'],['system','Система'],['serif','С засечками']],s.playerFont||'default'))}
+        ${srow('Нижняя панель','Четыре раздела в удобном порядке.', '<button class="btn btn-soft sm" data-action="edit-tabs">Настроить</button>')}
+        ${srow('Puro Connect','Управление с другого устройства и перенос очереди.', '<button class="btn btn-soft sm" data-action="connect-player">Открыть</button>')}
+        ${window.PuroNative?.reportOutput ? srow('Продолжать по Bluetooth','При подключении наушников, пока плеер запущен.',sw('autoBT',s.autoBT))+srow('Эквалайзер для наушников','Запоминать настройки отдельно для каждого выхода.',sw('deviceEQ',s.deviceEQ))+srow('Удержание громкости','В открытом плеере удерживайте + или − для смены песни.',sw('volumeHold',s.volumeHold)):''}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', viewSwitch(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
         ${srow('Плотность списков', 'Компактный режим вмещает больше строк.', seg('density', [['cozy', 'Свободно'], ['compact', 'Компактно']], s.density))}
@@ -660,7 +666,7 @@ export function fixView(busy = '') {
 export function sidebarPlaylists() {
     const items = [`<a class="side-link sub" href="#/liked" data-route="liked"><span class="mini-cov liked">${icon('heart-fill')}</span><span>Понравившееся</span></a>`];
     for (const p of state.playlists)
-        items.push(`<a class="side-link sub" href="#/playlist/${p.id}" data-route="playlist/${p.id}">${mosaic(playlistTracks(p).slice(0, 4), p.id, 'mini-cov')}<span>${esc(p.name)}</span></a>`);
+        items.push(`<a class="side-link sub" href="#/playlist/${p.id}" data-route="playlist/${p.id}">${playlistArt(p,playlistTracks(p).slice(0,4),'mini-cov')}<span>${esc(p.name)}</span></a>`);
     for (const p of state.smart)
         items.push(`<a class="side-link sub" href="#/smart/${p.id}" data-route="smart/${p.id}"><span class="mini-cov smart-mini">${icon('smart')}</span><span>${esc(p.name)}</span></a>`);
     return items.join('');

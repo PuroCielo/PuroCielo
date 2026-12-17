@@ -31,6 +31,78 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('listening modes, word gaps, bookmarks, tabs and swipe', async ctx=>{
+      ctx.setDefaultTimeout(6000);
+      const p=await ctx.newPage();await p.setViewportSize({width:390,height:844});
+      await p.goto(base+'/app/#/settings');
+      await p.locator('[data-action="edit-tabs"]').click();
+      await p.locator('.pc-select select').first().selectOption('stats');
+      await p.locator('.modal-body button').last().click();
+      assert.equal(await p.locator('#tabbar a').first().getAttribute('href'),'#/stats');
+      await p.locator('[data-k="playerFont"][data-v="serif"]').click();
+      assert.equal(await p.evaluate(()=>document.documentElement.dataset.font),'serif');
+      await p.evaluate(()=>Object.assign(__puro.state.settings,{autoLyrics:false,autoCovers:false,normalize:false}));
+      const wav=sampleAudio();
+      await p.locator('#file-input').setInputFiles([{name:'Singer - Verse.wav',mimeType:'audio/wav',buffer:wav},{name:'Singer - Chorus.wav',mimeType:'audio/wav',buffer:Buffer.concat([wav,Buffer.alloc(10)])}]);
+      await p.evaluate(()=>location.hash='#/library/songs');
+      await p.waitForFunction(()=>__puro.state.tracks.size===2);
+      await p.locator('.row[data-track]').first().click();await p.locator('#mini-cover').click();
+      await p.waitForFunction(()=>__puro.audio.readyState>1);
+      const menu=async name=>{await p.locator('#np-more').click();await p.getByRole('menuitem',{name,exact:true}).click()};
+      await menu('Закладки трека');await p.locator('[data-add]').click();
+      assert.equal(await p.locator('[data-seek]').count(),1);await p.locator('[data-seek]').click();
+      await menu('Во весь экран');await p.locator('#leave-special').click();
+      await p.evaluate(()=>{const a=__puro.audio;a.pause();a.currentTime=1.5; const t=__puro.state.tracks.get(__puro.P.queue[__puro.P.idx]);t.lyrics={type:'synced',lines:[{t:0,text:'Мой мир',words:[{t:0,b:1},{t:2,b:3}]},{t:4,text:'Другая строка'}]}});
+      await menu('Караоке');
+      await p.locator('.sing-mode .ly.active').waitFor();
+      assert.equal(await p.locator('.ly.active .cur').count(),0);
+      await p.evaluate(()=>__puro.audio.currentTime=2.3);
+      await p.waitForFunction(()=>document.querySelector('.ly.active .cur')?.textContent==='мир');
+      await p.evaluate(()=>__puro.audio.currentTime=4.2);
+      await p.waitForFunction(()=>document.querySelector('.ly.active:not(.wordsync)'));
+      await p.locator('#leave-special').click();
+      await p.evaluate(()=>{const el=document.querySelector('#np-art');for(const [type,x] of [['touchstart',300],['touchend',40]]){const t=new Touch({identifier:1,target:el,clientX:x,clientY:120});el.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[t]:[],changedTouches:[t]}))}});
+      assert.equal(await p.evaluate(()=>__puro.P.idx),1);
+    });
+    function sampleAudio(){
+      const wav=Buffer.alloc(44+32000*30);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
+      wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);return wav;
+    }
+    await check('listening Connect mock transport, volume and transfer',async ctx=>{
+      ctx.setDefaultTimeout(8000);
+      await ctx.addInitScript(()=>{
+        localStorage.setItem('puro-sync-test','1');
+        const snap=k=>({exists:()=>!!localStorage.getItem(k),data:()=>JSON.parse(localStorage.getItem(k))});
+        window.__puroFirebase=[{initializeApp:()=>({})},{getAuth:()=>({}),onAuthStateChanged:(_,fn)=>fn({uid:'test'})},{
+          getFirestore:()=>({}),doc:(_, ...parts)=>parts.join('/'),getDoc:async k=>snap(k),
+          setDoc:async(k,v)=>{if(k.includes('connect-v1-'))localStorage.setItem(k,JSON.stringify(v))},
+          onSnapshot:(k,fn)=>{const h=e=>{if(e.key===k)fn(snap(k))};window.addEventListener('storage',h);fn(snap(k));return ()=>window.removeEventListener('storage',h)},
+          runTransaction:async(_,fn)=>fn({get:async k=>snap(k),delete:k=>localStorage.removeItem(k)})
+        }];
+      });
+      const p=await ctx.newPage();await p.goto(base+'/app/#/settings');
+      await p.evaluate(()=>Object.assign(__puro.state.settings,{autoLyrics:false,autoCovers:false,normalize:false}));
+      await p.locator('#file-input').setInputFiles({name:'Singer - Radio.wav',mimeType:'audio/wav',buffer:sampleAudio()});
+      await p.evaluate(()=>location.hash='#/library/songs');await p.locator('.row[data-track]').first().click();
+      await p.waitForFunction(()=>!__puro.audio.paused);
+      await p.evaluate(()=>{__puro.audio.currentTime=8;location.hash='#/settings'});
+      await p.locator('[data-action="connect-player"]').click();await p.locator('[data-op="host"]').click();
+      const q=await ctx.newPage();await q.goto(base+'/app/#/settings');await q.waitForFunction(()=>__puro.state.tracks.size===1);
+      await q.locator('[data-action="connect-player"]').click();
+      await q.locator('[data-op="toggle"]').waitFor();
+      await q.locator('.pc-panel input').evaluate(el=>{el.value='.37';el.dispatchEvent(new Event('change',{bubbles:true}))});
+      await p.waitForFunction(()=>Math.abs(__puro.audio.volume-.37)<.01);
+      if(await q.evaluate(()=>[...__puro.state.tracks.values()][0]._audioMissing)){
+        await q.locator('[data-op="take"]').click();
+        assert.equal(await p.evaluate(()=>__puro.audio.paused),false);
+        await q.locator('#file-input').setInputFiles({name:'Singer - Radio.wav',mimeType:'audio/wav',buffer:sampleAudio()});
+        await q.waitForFunction(()=>![...__puro.state.tracks.values()][0]._audioMissing);
+      }
+      await q.locator('[data-op="take"]').click();await q.waitForFunction(()=>!__puro.audio.paused&&__puro.audio.currentTime>=7);
+      await p.waitForFunction(()=>__puro.audio.paused);
+      await p.locator('[data-op="stop"]').click();
+    });
+
     await check('standard cover, player menu and appearance settings', async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');

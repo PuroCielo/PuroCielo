@@ -31,7 +31,7 @@ export function toggleLocalAlignment() {
     enabled = !enabled;
     localStorage.setItem('puro-local-alignment', enabled ? '1' : '0');
     if (!enabled) { generation++; alignmentAPI()?.cancelAlignment(); }
-    else { attempted.delete(current()); processCurrent(); }
+    else { attempted.delete(current()); processCurrent(true); }
     if (current()) emit('lyrics', current());
 }
 async function wavFor(track, valid) {
@@ -60,9 +60,13 @@ async function wavFor(track, valid) {
     for (let i = 0; i < samples.length; i++) view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
     return { wav: bytes, duration: decoded.duration };
 }
-async function processCurrent() {
+export function alignPlainOnce(){
+    if(!enabled)return toggleLocalAlignment();
+    attempted.delete(current());return processCurrent(true);
+}
+async function processCurrent(manual=false) {
     const track = current(), lyrics = track?.lyrics;
-    if (!canAlignLocally() || !enabled || busy || lyrics?.type !== 'plain' || lyrics.source !== 'genius' || attempted.get(track) === lyrics.text) return;
+    if (!canAlignLocally() || !enabled || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual!==true) || attempted.get(track) === lyrics.text) return;
     busy = true; progressTrack = track; progress = 'Подготовка аудио…';
     emit('alignment-state');
     attempted.set(track, lyrics.text);
@@ -84,7 +88,7 @@ async function processCurrent() {
             await lySet(key, { text: lyrics.text, size: track.size, duration: track.duration, lines });
         }
         if (!valid()) return;
-        track.lyrics = { type: 'synced', lines, source: 'genius', ref: lyrics.ref, originalText: lyrics.text, alignment: 'whisper-base-local' };
+        track.lyrics = { type: 'synced', lines, source: lyrics.source, ref: lyrics.ref, originalText: lyrics.text, alignment: 'whisper-base-local' };
         emit('lyrics', track);
         toast('Текст синхронизирован', 'info');
     } catch (error) { recordDiagnostic('alignment-failed'); if (valid()) toast(error.message || 'Не удалось синхронизировать текст', 'warn', 6000); }

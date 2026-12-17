@@ -122,7 +122,7 @@ function render({ keepScroll = false, restore = null } = {}) {
         scrollTo(0, y);
     const key = routeKey(r);
     $$('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key));
-    $$('#tabbar a').forEach(a => a.classList.toggle('active', key.startsWith(a.dataset.tab)));
+    $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab==='lists'?key==='library/playlists':key.startsWith(a.dataset.tab)));
     syncRows();
     syncRails();
     if (!keepScroll) revealView(view);
@@ -137,6 +137,8 @@ function render({ keepScroll = false, restore = null } = {}) {
     }
 }
 // ================= боковая панель / таб-бар =================
+import {bottomTabs,editTabs,initOutputs} from './listening.js';
+import {openConnect} from './connect.js';
 function renderChrome() {
     $('#brand-mark').innerHTML = icon('tower');
     $('#ic-search').innerHTML = icon('search');
@@ -148,7 +150,7 @@ function renderChrome() {
         $('#side-upload').dataset.action = 'add-folder';
     const nav = [['home', 'home', 'Главная'], ['library/media', 'library', 'Медиатека'], ['library/albums', 'disc', 'Альбомы'], ['library/singles', 'single', 'Синглы'], ['library/playlists', 'playlist', 'Плейлисты'], ['library/artists', 'user', 'Артисты'], ['library/songs', 'note', 'Песни'], ['stats', 'chart', 'Итоги']];
     $('#side-nav').innerHTML = nav.map(([k, ic, n]) => `<a class="side-link" href="#/${k}" data-route="${k}">${icon(ic)}<span>${n}</span></a>`).join('');
-    $('#tabbar').innerHTML = [['home', 'home', 'Главная', '#/home'], ['search', 'search', 'Поиск', '#/search'], ['library', 'library', 'Библиотека', '#/library/media'], ['profile', 'user', 'Профиль', '#/profile']]
+    $('#tabbar').innerHTML = bottomTabs()
         .map(([k, ic, n, h]) => `<a href="${h}" data-tab="${k}">${icon(ic)}<span>${n}</span></a>`).join('');
     renderSidePlaylists();
     renderSideProfile();
@@ -188,6 +190,8 @@ function playlistMenu(anchor, id) {
     if (!p)
         return;
     openMenu(anchor, [
+         {icon:'upload',label:'Выбрать обложку',onClick:async()=>{const url=await pickImage();if(url){setAlbumCover('playlist:'+id,url);renderSidePlaylists();render({keepScroll:true})}}},
+        ...(hasAlbumCover('playlist:'+id)?[{icon:'refresh',label:'Вернуть коллаж',onClick:()=>{setAlbumCover('playlist:'+id,null);renderSidePlaylists();render({keepScroll:true})}}]:[]),
         { icon: 'edit', label: 'Переименовать', onClick: async () => { const { promptText } = await import('./ui.js'); const n = await promptText({ title: 'Переименовать плейлист', label: 'Название', value: p.name, ok: 'Сохранить' }); if (n)
                 renamePlaylist(id, n); } },
         { icon: 'download', label: 'Экспорт в .m3u8', onClick: () => exportM3U(p) },
@@ -427,6 +431,8 @@ function doAction(el, e) {
             setSongSort('added');
             location.hash = '#/library/songs';
             break;
+        case 'edit-tabs': editTabs();break;
+        case 'connect-player': openConnect();break;
         case 'edit-home':
             location.hash = '#/settings';
             requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.home-order')?.previousElementSibling?.scrollIntoView({block:'start'})));
@@ -1109,7 +1115,7 @@ on('settings', k => {
         if (t)
             emit('track', t);
     }
-    if (k === 'lang' || k === 'all') {
+    if (k === 'lang' || k === 'bottomTabs' || k === 'all') {
         setLang(state.settings.lang);
         renderChrome();
         render({ keepScroll: true });
@@ -1118,7 +1124,7 @@ on('settings', k => {
     }
     if (k === 'speed' || k === 'all')
         setSpeed(state.settings.speed);
-    if (['all', 'palette', 'avatarFrame', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame','playerFont','coverAccent','autoBT','deviceEQ','volumeHold', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 on('sleep', () => { if (['profile', 'settings'].includes(route().name))
@@ -1266,6 +1272,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden)
     setSpeed(state.settings.speed);
     renderChrome();
     initPlayerUI();
+    initOutputs();
     initLinkImport();
     initBgFx();
     runSplash();

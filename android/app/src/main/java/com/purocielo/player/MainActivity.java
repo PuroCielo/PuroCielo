@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         instance = this;
+        listening=new ListeningControls(this);
+        listening.start();
         updates = new AppUpdates(this);
         prefs = getSharedPreferences("puro", MODE_PRIVATE);
         Window w = getWindow();
@@ -300,7 +302,17 @@ public class MainActivity extends Activity {
                 Uri.encode("https://api.soundcloud.com/users/" + id));
     }
 
+    private ListeningControls listening;
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);listening.open(intent);}
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        return (listening!=null && listening.dispatch(event)) || super.dispatchKeyEvent(event);
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);if(!focus&&listening!=null)listening.cancel();
+    }
     class Bridge {
+        @JavascriptInterface public void volumeHold(boolean value){ui.post(()->listening.enable(value));}
+        @JavascriptInterface public void reportOutput(){ui.post(()->listening.ready());}
         @JavascriptInterface public void shareRecap(String text) {
             if (text == null || text.length() > 4096) return;
             ui.post(() -> {
@@ -421,6 +433,7 @@ public class MainActivity extends Activity {
             instance = null;
             PlaybackWidget.update(this, null, "Открыть плеер", false);
         }
+        if(listening!=null)listening.close();
         super.onDestroy();
     }
 }

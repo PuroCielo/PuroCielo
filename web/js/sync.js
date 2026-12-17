@@ -24,7 +24,25 @@ catch {
     return 'dev';
 } })();
 // не переносим то, что относится к конкретному устройству
-const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy'];
+const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy','autoBT','deviceEQ','volumeHold'];
+export function connectStore(){
+    if(!uidNow || !F || !db)return null;
+    const uid=uidNow;
+    const ref=k=>F.doc(db,'sync',uid,'blobs','connect-v1-'+k);
+    return {uid,
+        put:(k,value)=>F.setDoc(ref(k),{kind:'connect',key:k,data:JSON.stringify(value)}),
+        watch:(k,fn,error)=>F.onSnapshot(ref(k),snap=>{
+            if(snap.metadata?.fromCache)return;
+            try{fn(snap.exists()?JSON.parse(snap.data().data):null)}catch{error()}
+        },error),
+        clear:session=>F.runTransaction(db,async tx=>{
+            const doc=await tx.get(ref('host'));
+            if(doc.exists()&&JSON.parse(doc.data().data).session===session){
+                tx.delete(ref('host'));tx.delete(ref('cmd'));
+            }
+        })
+    };
+}
 export const sync = { status: 'off', user: null, lastAt: 0, error: '' };
 let F = null, A = null, auth = null, db = null, unsub = null, timer = 0, applying = false, uidNow = '';
 const set = patch => { Object.assign(sync, patch); emit('sync'); };
@@ -55,6 +73,7 @@ const mapKeys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]
 export function payload() {
     const { P } = keyMaps();
     const settings = { ...state.settings };
+    if(settings.deviceEQ){delete settings.eq;delete settings.eqCustom;}
     for (const k of LOCAL_SETTINGS)
         delete settings[k];
     return {
@@ -118,6 +137,7 @@ async function applyRemote(R, uid) {
             state.tagEdits = mapKeys(R.tagEdits, I);
         if (R.settings) {
             const keep = Object.fromEntries(LOCAL_SETTINGS.map(k => [k, state.settings[k]]));
+            if(state.settings.deviceEQ){keep.eq=state.settings.eq;keep.eqCustom=state.settings.eqCustom;}
             Object.assign(state.settings, R.settings, keep);
         }
         if (R.theme)

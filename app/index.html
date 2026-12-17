@@ -1108,6 +1108,34 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .recap-copy p {margin:0 0 12px}
 .puro-recap button {margin-top:20px;color:white;background:#18182499;border:1px solid #fff4}
 .sg-title:has(+ .home-order) { scroll-margin-top:82px }
+
+/* Playback modes and listening preferences */
+:root[data-font=system] :is(body,button,input,textarea,select){font-family:system-ui,sans-serif}
+:root[data-font=serif] :is(body,button,input,textarea,select){font-family:Georgia,"Times New Roman",serif}
+:root.cover-accent.has-glow:not([data-theme=light]) {--accent:color-mix(in srgb,var(--c1) 62%,white);--accent-fg:var(--accent);--accent-ink:#090911;--accent-soft:color-mix(in srgb,var(--c1) 21%,transparent)}
+:root.cover-accent.has-glow[data-theme=light] {--accent:color-mix(in srgb,var(--c1) 53%,black);--accent-fg:var(--accent);--accent-ink:white}
+:root.cover-accent.has-glow .range{accent-color:var(--accent)}
+.pc-panel,.pc-select {display:grid;gap:12px;line-height:1.5;overflow-wrap:anywhere}
+.pc-select {grid-template-columns:1fr 2fr;align-items:center;margin-bottom:12px}
+.pc-panel div{display:flex;gap:6px;align-items:center}
+.pc-panel button,.pc-select select {min-height:44px;background:var(--card-2);color:var(--text);border-radius:13px;border:1px solid var(--line);padding:10px 14px;overflow-wrap:anywhere}
+.pc-panel button:first-child{flex:1}
+.pc-panel label input {width:100%;accent-color:var(--accent)}
+#np-art{touch-action:pan-y}
+.menu {max-height:calc(100dvh - 26px - var(--android-top,0px));overflow-y:auto;overscroll-behavior:contain}
+#leave-special {display:none}
+.np:is(.focus-mode,.sing-mode) #leave-special {display:inline-flex}
+.np.focus-mode .np-body,.np.sing-mode .np-body {display:flex;justify-content:center;align-items:center}
+.np.focus-mode .np-side,.np.sing-mode .np-player,.np.focus-mode :is(.np-chips,.np-viz,#np-edit,#np-lyr-toggle,.np-album),.np.sing-mode .pane-queue {display:none!important}
+.np.focus-mode .np-player {display:flex!important;opacity:1!important;transform:none!important;max-width:min(100%,520px);width:100%}
+.np.focus-mode .np-art {width:min(43dvh,100%);height:auto;max-height:none;flex-shrink:1}
+.np.sing-mode .np-side {display:flex!important;opacity:1!important;pointer-events:auto!important;transform:none!important;height:100%;width:min(860px,100%);max-width:100%}
+.np.sing-mode #np-lyrics {display:block!important;visibility:visible;opacity:1;width:100%;height:100%;overflow:auto;transform:none}
+.sing-mode .ly {text-align:center;font-size:clamp(23px,4vw,48px);line-height:1.33}
+.sing-mode .ly.active.wordsync .w.cur {color:var(--accent-fg);text-decoration:underline;text-underline-offset:.18em}
+.sing-mode .ly.active:not(.wordsync) .w {color:var(--accent-fg)}
+.sing-mode .ly.active.wordsync .w.sung {color:var(--text)}
+@media(max-height:600px){.np.focus-mode .np-art{width:min(32dvh,100%)}}
 </style>
 </head>
 <body>
@@ -1179,7 +1207,7 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
     <div class="np-bg"><img id="np-bg" alt=""></div>
     <header class="np-top">
       <button class="icon-btn lg" id="np-close" aria-label="Свернуть"></button>
-      <span class="np-top-mid"></span>
+      <span class="np-top-mid"><button id="leave-special" class="btn btn-glass sm" type="button">Обычный режим</button></span>
       <span class="np-top-sp"><button class="icon-btn lg only-mobile" id="np-pane-toggle" aria-label="Текст" title="Текст"></button></span>
     </header>
     <div class="np-body">
@@ -1461,7 +1489,7 @@ function render({ keepScroll = false, restore = null } = {}) {
         scrollTo(0, y);
     const key = routeKey(r);
     (0, util_js_1.$$)('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key));
-    (0, util_js_1.$$)('#tabbar a').forEach(a => a.classList.toggle('active', key.startsWith(a.dataset.tab)));
+    (0, util_js_1.$$)('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'lists' ? key === 'library/playlists' : key.startsWith(a.dataset.tab)));
     syncRows();
     syncRails();
     if (!keepScroll)
@@ -1480,6 +1508,8 @@ function render({ keepScroll = false, restore = null } = {}) {
     }
 }
 // ================= боковая панель / таб-бар =================
+const listening_js_1 = require("./listening.js");
+const connect_js_1 = require("./connect.js");
 function renderChrome() {
     (0, util_js_1.$)('#brand-mark').innerHTML = (0, icons_js_1.icon)('tower');
     (0, util_js_1.$)('#ic-search').innerHTML = (0, icons_js_1.icon)('search');
@@ -1491,7 +1521,7 @@ function renderChrome() {
         (0, util_js_1.$)('#side-upload').dataset.action = 'add-folder';
     const nav = [['home', 'home', 'Главная'], ['library/media', 'library', 'Медиатека'], ['library/albums', 'disc', 'Альбомы'], ['library/singles', 'single', 'Синглы'], ['library/playlists', 'playlist', 'Плейлисты'], ['library/artists', 'user', 'Артисты'], ['library/songs', 'note', 'Песни'], ['stats', 'chart', 'Итоги']];
     (0, util_js_1.$)('#side-nav').innerHTML = nav.map(([k, ic, n]) => `<a class="side-link" href="#/${k}" data-route="${k}">${(0, icons_js_1.icon)(ic)}<span>${n}</span></a>`).join('');
-    (0, util_js_1.$)('#tabbar').innerHTML = [['home', 'home', 'Главная', '#/home'], ['search', 'search', 'Поиск', '#/search'], ['library', 'library', 'Библиотека', '#/library/media'], ['profile', 'user', 'Профиль', '#/profile']]
+    (0, util_js_1.$)('#tabbar').innerHTML = (0, listening_js_1.bottomTabs)()
         .map(([k, ic, n, h]) => `<a href="${h}" data-tab="${k}">${(0, icons_js_1.icon)(ic)}<span>${n}</span></a>`).join('');
     renderSidePlaylists();
     renderSideProfile();
@@ -1537,6 +1567,12 @@ function playlistMenu(anchor, id) {
     if (!p)
         return;
     (0, ui_js_1.openMenu)(anchor, [
+        { icon: 'upload', label: 'Выбрать обложку', onClick: async () => { const url = await (0, ui_js_1.pickImage)(); if (url) {
+                (0, state_js_1.setAlbumCover)('playlist:' + id, url);
+                renderSidePlaylists();
+                render({ keepScroll: true });
+            } } },
+        ...((0, state_js_1.hasAlbumCover)('playlist:' + id) ? [{ icon: 'refresh', label: 'Вернуть коллаж', onClick: () => { (0, state_js_1.setAlbumCover)('playlist:' + id, null); renderSidePlaylists(); render({ keepScroll: true }); } }] : []),
         { icon: 'edit', label: 'Переименовать', onClick: async () => {
                 const { promptText } = await Promise.resolve().then(() => require('./ui.js'));
                 const n = await promptText({ title: 'Переименовать плейлист', label: 'Название', value: p.name, ok: 'Сохранить' });
@@ -1792,6 +1828,12 @@ function doAction(el, e) {
         case 'recent-added':
             (0, views_js_1.setSongSort)('added');
             location.hash = '#/library/songs';
+            break;
+        case 'edit-tabs':
+            (0, listening_js_1.editTabs)();
+            break;
+        case 'connect-player':
+            (0, connect_js_1.openConnect)();
             break;
         case 'edit-home':
             location.hash = '#/settings';
@@ -2553,7 +2595,7 @@ addEventListener('drop', async (e) => {
         if (t)
             (0, state_js_1.emit)('track', t);
     }
-    if (k === 'lang' || k === 'all') {
+    if (k === 'lang' || k === 'bottomTabs' || k === 'all') {
         (0, i18n_js_1.setLang)(state_js_1.state.settings.lang);
         renderChrome();
         render({ keepScroll: true });
@@ -2562,7 +2604,7 @@ addEventListener('drop', async (e) => {
     }
     if (k === 'speed' || k === 'all')
         (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
-    if (['all', 'palette', 'avatarFrame', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
+    if (['all', 'palette', 'avatarFrame', 'playerFont', 'coverAccent', 'autoBT', 'deviceEQ', 'volumeHold', 'corners', 'density', 'anim', 'homeRecents', 'homeOrder', 'homeHidden', 'bgCover', 'seekStep', 'keepAwake', 'homeView', 'cardSize', 'accent', 'lyricsSize', 'bgAnim', 'splash', 'autoLyrics', 'visualizer', 'speed', 'transition', 'eq'].includes(k))
         render({ keepScroll: true });
 });
 (0, state_js_1.on)('sleep', () => {
@@ -2726,6 +2768,7 @@ document.addEventListener('visibilitychange', () => {
     (0, player_js_2.setSpeed)(state_js_1.state.settings.speed);
     renderChrome();
     (0, nowplaying_js_1.initPlayerUI)();
+    (0, listening_js_1.initOutputs)();
     (0, link_import_js_1.initLinkImport)();
     (0, bgfx_js_1.initBgFx)();
     (0, bgfx_js_1.runSplash)();
@@ -3095,6 +3138,162 @@ function runSplash() {
     $('#splash-hi').textContent = greet();
     requestAnimationFrame(() => el.classList.add('in'));
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 800); }, 1900);
+}
+
+};
+defs["connect.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.openConnect = openConnect;
+const state_js_1 = require("./state.js");
+const player_js_1 = require("./player.js");
+const sync_js_1 = require("./sync.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+let host = null, remote = null;
+const fresh = x => x && Math.abs(Date.now() - x.at) < 30000;
+function stopHost() {
+    const h = host;
+    if (!h)
+        return;
+    host = null;
+    h.off();
+    clearInterval(h.timer);
+    clearTimeout(h.pending);
+    h.api.clear(h.session).catch(() => { });
+}
+function publish() {
+    if (!host)
+        return;
+    const h = host;
+    clearTimeout(h.pending);
+    h.pending = setTimeout(() => {
+        if (host !== h)
+            return;
+        const t = (0, player_js_1.current)(), start = Math.max(0, player_js_1.P.idx);
+        h.api.put('host', { session: h.session, at: Date.now(), playing: (0, player_js_1.isPlaying)(), position: player_js_1.audio.currentTime || 0,
+            volume: player_js_1.audio.muted ? 0 : player_js_1.audio.volume, key: t ? (0, sync_js_1.pkeyOf)(t) : '', title: t ? t.artist + ' — ' + t.title : 'Нет трека',
+            queue: player_js_1.P.queue.slice(start, start + 25).map((id, i) => { const a = (0, state_js_1.getTrack)(id); return { index: start + i, key: a ? (0, sync_js_1.pkeyOf)(a) : '', title: a ? a.artist + ' — ' + a.title : '—' }; }) })
+            .catch(() => { if (host === h) {
+            stopHost();
+            (0, ui_js_1.toast)('Нет связи с Puro Connect', 'warn');
+        } });
+    }, 180);
+}
+function startHost(api) {
+    const session = crypto.randomUUID();
+    let seen = '';
+    const h = host = { api, session, off: () => { }, timer: setInterval(publish, 12000) };
+    h.off = api.watch('cmd', c => {
+        if (host !== h || !fresh(c) || c.session !== session || !c.id || c.id === seen)
+            return;
+        seen = c.id;
+        const t = (0, state_js_1.getTrack)(player_js_1.P.queue[c.index]);
+        if (c.op === 'pause' && (0, player_js_1.current)() && c.key === (0, sync_js_1.pkeyOf)((0, player_js_1.current)()))
+            player_js_1.audio.pause();
+        if (c.op === 'toggle')
+            (0, player_js_1.toggle)();
+        if (c.op === 'next')
+            (0, player_js_1.next)();
+        if (c.op === 'prev')
+            (0, player_js_1.prev)();
+        if (c.op === 'volume' && Number.isFinite(c.value))
+            (0, player_js_1.setVolume)(Math.min(1, Math.max(0, c.value)));
+        if (t && Number.isInteger(c.index) && (0, sync_js_1.pkeyOf)(t) === c.key) {
+            if (c.op === 'select')
+                (0, player_js_1.playTrackInQueue)(c.index);
+            if (c.op === 'remove' && c.index > player_js_1.P.idx)
+                (0, player_js_1.removeFromQueue)(c.index);
+        }
+        publish();
+    }, () => { if (host === h) {
+        stopHost();
+        (0, ui_js_1.toast)('Проверьте доступ к синхронизации', 'warn');
+    } });
+    publish();
+}
+for (const event of ['state', 'queue', 'track', 'volume'])
+    (0, state_js_1.on)(event, publish);
+player_js_1.audio.addEventListener('seeked', publish);
+(0, state_js_1.on)('sync', () => { if (host && host.api.uid !== sync_js_1.sync.user?.uid)
+    stopHost(); if (remote && remote.uid !== sync_js_1.sync.user?.uid)
+    remote.close(); });
+window.addEventListener('pagehide', stopHost);
+function openConnect() {
+    const api = (0, sync_js_1.connectStore)();
+    if (!api)
+        return (0, ui_js_1.toast)('Войдите в один аккаунт на обоих устройствах', 'info');
+    const modal = (0, ui_js_1.openModal)({ title: 'Puro Connect', html: '<div class="pc-panel"></div>' });
+    const box = modal.el.querySelector('.pc-panel');
+    let latest = null, off = () => { }, timer;
+    const end = () => { off(); clearInterval(timer); observer.disconnect(); if (remote?.close === close)
+        remote = null; };
+    const close = () => { end(); modal.close(); };
+    const observer = new MutationObserver(() => { if (modal.el.inert || !modal.el.isConnected)
+        end(); });
+    observer.observe(modal.el, { attributes: true, attributeFilter: ['inert'] });
+    remote = { uid: api.uid, close };
+    function draw() {
+        if (host) {
+            box.innerHTML = '<p>Это устройство принимает команды. Откройте Puro Connect на втором устройстве.</p><button data-op="stop">Отключить приём</button>';
+            return;
+        }
+        const r = latest;
+        if (!fresh(r)) {
+            box.innerHTML = '<p>Включите приём на устройстве, где играет музыка. Войдите в тот же аккаунт на втором устройстве и откройте этот экран.</p><p>Пока приём включён, через Firebase передаются названия, идентификаторы до 25 треков, позиция и громкость. Аудио остаётся на устройстве.</p><button data-op="host">Принимать команды здесь</button>';
+            return;
+        }
+        box.innerHTML = '<b>' + (0, util_js_1.esc)(r.title) + '</b><p>' + (0, util_js_1.fmtTime)(r.position) + '</p><div><button data-op="prev">Назад</button> <button data-op="toggle">' + (r.playing ? 'Пауза' : 'Играть') + '</button> <button data-op="next">Далее</button></div><label>Громкость <input type="range" min="0" max="1" step=".01" value="' + Number(r.volume) + '"></label><button data-op="take">Продолжить здесь</button><h3>Очередь</h3>' + r.queue.map((q, i) => '<div><button data-op="select" data-i="' + i + '">' + (0, util_js_1.esc)(q.title) + '</button>' + (i ? '<button data-op="remove" aria-label="Убрать из очереди" data-i="' + i + '">×</button>' : '') + '</div>').join('');
+    }
+    function send(op, q = {}, value = null) {
+        if (!fresh(latest))
+            return draw();
+        api.put('cmd', { op, session: latest.session, id: crypto.randomUUID(), at: Date.now(), key: q.key || '', index: q.index ?? -1, value }).catch(() => (0, ui_js_1.toast)('Команда не отправлена', 'warn'));
+    }
+    box.onchange = e => send('volume', {}, Number(e.target.value));
+    box.onclick = e => {
+        const b = e.target.closest('button');
+        if (!b)
+            return;
+        const op = b.dataset.op;
+        if (op === 'stop') {
+            stopHost();
+            latest = null;
+            draw();
+            return;
+        }
+        if (op === 'host') {
+            startHost(api);
+            draw();
+            return;
+        }
+        if (!fresh(latest))
+            return draw();
+        if (op !== 'take')
+            return send(op, latest.queue[b.dataset.i]);
+        const r = latest, map = new Map([...state_js_1.state.tracks.values()].filter(t => !t._audioMissing).map(t => [(0, sync_js_1.pkeyOf)(t), t.id]));
+        const id = map.get(r.key);
+        if (!id)
+            return (0, ui_js_1.toast)('Добавьте этот файл в местную медиатеку', 'warn');
+        const ready = () => {
+            clearTimeout(timeout);
+            if ((0, player_js_1.current)()?.id !== id)
+                return;
+            (0, player_js_1.seek)(r.position + (r.playing ? (Date.now() - r.at) / 1000 : 0));
+            if (latest?.session === r.session)
+                send('pause', r);
+            close();
+        };
+        const timeout = setTimeout(() => player_js_1.audio.removeEventListener('playing', ready), 12000);
+        player_js_1.audio.addEventListener('playing', ready, { once: true });
+        (0, player_js_1.playList)([id, ...r.queue.slice(1).map(q => map.get(q.key)).filter(Boolean)], 0, { shuffle: false });
+    };
+    draw();
+    off = api.watch('host', data => { latest = data; if (!box.querySelector('input:active'))
+        draw(); }, () => { box.textContent = 'Не удалось подключиться. Проверьте сеть и аккаунт.'; });
+    timer = setInterval(() => { if (latest && !fresh(latest)) {
+        latest = null;
+        draw();
+    } }, 4000);
 }
 
 };
@@ -5741,6 +5940,122 @@ async function runDownload(url) {
 }
 
 };
+defs["listening.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.tabs = void 0;
+exports.bottomTabs = bottomTabs;
+exports.editTabs = editTabs;
+exports.markers = markers;
+exports.similar = similar;
+exports.initOutputs = initOutputs;
+const state_js_1 = require("./state.js");
+const player_js_1 = require("./player.js");
+const ui_js_1 = require("./ui.js");
+const util_js_1 = require("./util.js");
+exports.tabs = {
+    home: ['home', 'Главная', '#/home'], search: ['search', 'Поиск', '#/search'], library: ['library', 'Библиотека', '#/library/media'],
+    profile: ['user', 'Профиль', '#/profile'], stats: ['chart', 'Итоги', '#/stats'], settings: ['edit', 'Настройки', '#/settings'],
+    lists: ['playlist', 'Плейлисты', '#/library/playlists'], liked: ['heart', 'Избранное', '#/liked']
+};
+function bottomTabs() {
+    const keys = state_js_1.state.settings.bottomTabs;
+    const chosen = Array.isArray(keys) && keys.length === 4 && new Set(keys).size === 4 && keys.every(k => Object.hasOwn(exports.tabs, k)) ? keys : ['home', 'search', 'library', 'profile'];
+    return chosen.map(k => [k, ...exports.tabs[k]]);
+}
+function editTabs() {
+    const keys = bottomTabs().map(r => r[0]);
+    const m = (0, ui_js_1.openModal)({ title: 'Нижняя панель', html: keys.map((key, i) => '<label class="pc-select">Место ' + (i + 1) + '<select>' + Object.entries(exports.tabs).map(([k, v]) => '<option value="' + k + '" ' + (k === key ? 'selected' : '') + '>' + v[1] + '</option>').join('') + '</select></label>').join('') + '<button class="btn btn-soft">Сохранить</button>' });
+    m.el.querySelector('.modal-body button').onclick = () => {
+        const order = [...m.el.querySelectorAll('select')].map(e => e.value);
+        if (new Set(order).size !== 4)
+            return (0, ui_js_1.toast)('Выберите четыре разных раздела', 'warn');
+        (0, state_js_1.setSetting)('bottomTabs', order);
+        m.close();
+    };
+}
+function markers(t) {
+    const key = 'puro:marks:' + t.name + ':' + t.size;
+    let times = JSON.parse(localStorage.getItem(key) || '[]');
+    const m = (0, ui_js_1.openModal)({ title: 'Закладки', html: '<div class="pc-panel"></div>' });
+    const panel = m.el.querySelector('.pc-panel');
+    const render = () => { panel.innerHTML = '<b>' + (0, util_js_1.esc)(t.title) + '</b><button data-add>＋ Запомнить позицию</button>' + times.map((s, i) => '<div><button data-seek="' + i + '">' + (0, util_js_1.fmtTime)(s) + '</button><button aria-label="Удалить" data-del="' + i + '">×</button></div>').join(''); };
+    panel.onclick = e => {
+        const b = e.target.closest('button');
+        if (!b)
+            return;
+        if (t !== (0, player_js_1.current)()) {
+            m.close();
+            return;
+        }
+        if (b.hasAttribute('data-add'))
+            times = [...new Set([...times, Math.floor(player_js_1.audio.currentTime)])].sort((a, b) => a - b);
+        else if (b.hasAttribute('data-del'))
+            times.splice(Number(b.dataset.del), 1);
+        else {
+            (0, player_js_1.seek)(times[b.dataset.seek]);
+            m.close();
+            return;
+        }
+        localStorage.setItem(key, JSON.stringify(times));
+        render();
+    };
+    render();
+}
+function similar(t) {
+    const queued = new Set(player_js_1.P.queue.slice(player_js_1.P.idx)), rank = x => (x.artist && x.artist === t.artist ? 5 : 0) + (x.genre && x.genre === t.genre ? 4 : 0) + (x.album && x.album === t.album ? 3 : 0) + (state_js_1.state.likes.has(x.id) ? 1 : 0);
+    const ids = [...state_js_1.state.tracks.values()].filter(x => !queued.has(x.id) && !x._audioMissing && rank(x) >= 3).sort((a, b) => rank(b) - rank(a) || (state_js_1.state.plays[a.id] || 0) - (state_js_1.state.plays[b.id] || 0)).slice(0, 15).map(x => x.id);
+    if (!ids.length)
+        return (0, ui_js_1.toast)('Нет похожих треков вне очереди', 'info');
+    (0, player_js_1.addToQueue)(ids);
+    (0, ui_js_1.toast)('В очередь добавлено: ' + ids.length);
+}
+let route = '', baseline;
+function keyFor(key) { return 'puro:output:' + key; }
+function remember() {
+    if (route && state_js_1.state.settings.deviceEQ)
+        localStorage.setItem(keyFor(route), JSON.stringify({ eq: state_js_1.state.settings.eq, eqCustom: state_js_1.state.settings.eqCustom }));
+}
+function apply(profile) {
+    if (!profile)
+        return;
+    if (Array.isArray(profile.eqCustom))
+        (0, state_js_1.setSetting)('eqCustom', profile.eqCustom);
+    (0, state_js_1.setSetting)('eq', profile.eq || 'flat');
+}
+function initOutputs() {
+    window.__puroOutput = (id, label, connected) => {
+        if (id === route)
+            return;
+        const was = route;
+        remember();
+        route = '';
+        if (!was)
+            baseline = { eq: state_js_1.state.settings.eq, eqCustom: state_js_1.state.settings.eqCustom };
+        if (state_js_1.state.settings.deviceEQ) {
+            const saved = id && JSON.parse(localStorage.getItem(keyFor(id)) || 'null');
+            apply(saved || baseline);
+            if (id)
+                (0, ui_js_1.toast)('Эквалайзер · ' + label, 'info');
+        }
+        route = id;
+        if (connected && id && state_js_1.state.settings.autoBT && (0, player_js_1.current)() && player_js_1.audio.paused)
+            (0, player_js_1.toggle)();
+    };
+    (0, state_js_1.on)('settings', k => { if (k === 'eq' || k === 'eqCustom')
+        remember(); if (k === 'deviceEQ' && route) {
+        if (state_js_1.state.settings.deviceEQ) {
+            baseline = { eq: state_js_1.state.settings.eq, eqCustom: state_js_1.state.settings.eqCustom };
+            apply(JSON.parse(localStorage.getItem(keyFor(route)) || 'null'));
+        }
+        else
+            apply(baseline);
+    } if (k === 'volumeHold' || k === 'all')
+        window.PuroNative?.volumeHold?.(!!state_js_1.state.settings.volumeHold); });
+    window.PuroNative?.volumeHold?.(!!state_js_1.state.settings.volumeHold);
+    window.PuroNative?.reportOutput?.();
+}
+
+};
 defs["local-files.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.destination = exports.handleOfFile = void 0;
@@ -6111,6 +6426,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.localAlignmentEnabled = exports.localAlignmentBusy = exports.canAlignLocally = exports.alignmentProgress = void 0;
 exports.cancelLocalAlignment = cancelLocalAlignment;
 exports.toggleLocalAlignment = toggleLocalAlignment;
+exports.alignPlainOnce = alignPlainOnce;
 exports.refineCurrentLyrics = refineCurrentLyrics;
 const lyrics_timing_js_1 = require("./lyrics-timing.js");
 const diagnostics_js_1 = require("./diagnostics.js");
@@ -6156,7 +6472,7 @@ function toggleLocalAlignment() {
     }
     else {
         attempted.delete((0, player_js_1.current)());
-        processCurrent();
+        processCurrent(true);
     }
     if ((0, player_js_1.current)())
         (0, state_js_1.emit)('lyrics', (0, player_js_1.current)());
@@ -6206,9 +6522,15 @@ async function wavFor(track, valid) {
         view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
     return { wav: bytes, duration: decoded.duration };
 }
-async function processCurrent() {
+function alignPlainOnce() {
+    if (!enabled)
+        return toggleLocalAlignment();
+    attempted.delete((0, player_js_1.current)());
+    return processCurrent(true);
+}
+async function processCurrent(manual = false) {
     const track = (0, player_js_1.current)(), lyrics = track?.lyrics;
-    if (!(0, exports.canAlignLocally)() || !enabled || busy || lyrics?.type !== 'plain' || lyrics.source !== 'genius' || attempted.get(track) === lyrics.text)
+    if (!(0, exports.canAlignLocally)() || !enabled || busy || lyrics?.type !== 'plain' || (lyrics.source !== 'genius' && manual !== true) || attempted.get(track) === lyrics.text)
         return;
     busy = true;
     progressTrack = track;
@@ -6238,7 +6560,7 @@ async function processCurrent() {
         }
         if (!valid())
             return;
-        track.lyrics = { type: 'synced', lines, source: 'genius', ref: lyrics.ref, originalText: lyrics.text, alignment: 'whisper-base-local' };
+        track.lyrics = { type: 'synced', lines, source: lyrics.source, ref: lyrics.ref, originalText: lyrics.text, alignment: 'whisper-base-local' };
         (0, state_js_1.emit)('lyrics', track);
         (0, ui_js_1.toast)('Текст синхронизирован', 'info');
     }
@@ -8657,6 +8979,8 @@ exports.openNP = openNP;
 exports.closeNP = closeNP;
 exports.initPlayerUI = initPlayerUI;
 const library_extras_js_1 = require("./library-extras.js");
+const listening_js_1 = require("./listening.js");
+const connect_js_1 = require("./connect.js");
 const lyrics_timing_js_1 = require("./lyrics-timing.js");
 const lyrics_align_js_1 = require("./lyrics-align.js");
 const translate_js_1 = require("./translate.js");
@@ -8868,7 +9192,7 @@ function renderLyrics(t) {
     const trLine = i => (tr && tr[i] ? `<span class="ly-tr">${(0, util_js_1.esc)(tr[i])}</span>` : '');
     if (ly.type === 'plain') {
         lyBox.classList.add('plain');
-        lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p>${(0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() && ly.source === 'genius' ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
+        lyBox.innerHTML = `<p data-alignment-progress role="status">${(0, util_js_1.esc)((0, lyrics_align_js_1.alignmentProgress)(t))}</p>${(0, lyrics_align_js_1.localAlignmentBusy)() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : ''}${(0, lyrics_align_js_1.canAlignLocally)() ? `<button class="btn btn-soft sm" data-ly="local-align">${(0, lyrics_align_js_1.localAlignmentEnabled)() && ly.source === 'genius' ? 'Отключить автосинхронизацию' : 'Синхронизировать с вокалом'}</button>` : ''}<div class="ly-plain">${(0, util_js_1.esc)(ly.text).split(/\n/).map((l, i) => l.trim() ? `<p>${l}${trLine(i)}</p>` : '<br>').join('')}</div>`;
         return;
     }
     lines = ly.lines;
@@ -8902,15 +9226,12 @@ function editLyrics() {
 }
 // Времена слов внутри строки: если в .lrc есть метки слов — берём их, иначе делим строку пропорционально длине слов
 function wordTimes(i) {
-    const l = lines[i], next = lines[i + 1], ws = l.text.split(' ');
+    const l = lines[i], next = lines[i + 1], ws = l.text.trim().split(/\s+/);
     const gap = next ? next.t - l.t : 6;
     // метки слов уже есть (enhanced LRC или выравнивание по звуку)
     if (l.words && l.words.length === ws.length)
         return l.words.map((w, k) => ({ a: w.t, b: w.b || (l.words[k + 1] ? l.words[k + 1].t : l.t + Math.min(gap, 4)), held: !!w.held }));
-    const sing = (0, util_js_1.clamp)(l.text.length * 0.07 + 0.5, 1.2, 9), dur = Math.max(0.6, Math.min(sing, gap * 0.94));
-    const wt = ws.map(w => Math.max(2, w.length)), sum = wt.reduce((x, y) => x + y, 0);
-    let acc = 0;
-    return wt.map(w => { const a = l.t + dur * acc / sum; acc += w; return { a, b: l.t + dur * acc / sum, held: false }; });
+    return [];
 }
 function updateLyrics(t, force) {
     if (lyType !== 'synced' || !lines.length)
@@ -8925,7 +9246,7 @@ function updateLyrics(t, force) {
         lyEls.forEach((el, i) => {
             el.classList.toggle('active', i === idx);
             el.classList.toggle('past', i < idx);
-            el.classList.toggle('wordsync', !!(lines[i].words && lines[i].words.length === lines[i].text.trim().split(/\s+/).length));
+            el.classList.toggle('wordsync', !!(lines[i].words && lines[i].words.length === lines[i].text.trim().split(/\s+/).length && lines[i].words.every((w, j, list) => Number.isFinite(w.t) && w.t >= 0 && (!j || w.t > list[j - 1].t) && (w.b == null || w.b > w.t)) && (lines[i].conf == null || lines[i].conf >= 0.5)));
             el.dataset.d = Math.min(Math.abs(i - idx), 5);
             if (i !== idx)
                 el.querySelectorAll('.w').forEach(w => w.style.removeProperty('--wp'));
@@ -8943,11 +9264,11 @@ function updateLyrics(t, force) {
     // подсвечивается только слово, которое поётся сейчас; спетые чуть светлее, будущие приглушены
     let cur = -1;
     for (let k = 0; k < ws.length && wTimes[k]; k++)
-        if (t >= wTimes[k].a)
+        if (t >= wTimes[k].a && t < wTimes[k].b)
             cur = k;
     if (cur !== wLast[0]) {
         wLast[0] = cur;
-        ws.forEach((w, k) => { w.classList.toggle('cur', k === cur); w.classList.toggle('sung', k < cur); w.classList.toggle('held', k === cur && !!wTimes[k].held); });
+        ws.forEach((w, k) => { w.classList.toggle('cur', k === cur); w.classList.toggle('sung', k < cur || (cur < 0 && t >= wTimes[k]?.b)); w.classList.toggle('held', k === cur && !!wTimes[k].held); });
     }
 }
 ['wheel', 'touchmove'].forEach(ev => lyBox.addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
@@ -9117,6 +9438,13 @@ function toggleLyrics() {
     updateLyrics(player_js_1.audio.currentTime, true);
 }
 function setPane(p) {
+    if (p !== 'lyrics')
+        np.classList.remove('sing-mode');
+    if (p !== 'player' && np.classList.contains('focus-mode')) {
+        np.classList.remove('focus-mode');
+        if (document.fullscreenElement === document.documentElement)
+            document.exitFullscreen();
+    }
     if (p === 'lyrics' && !lyricsOn())
         p = 'player';
     const changed = np.dataset.pane !== p;
@@ -9177,7 +9505,9 @@ function closeNP() {
     if (!npOpen)
         return false;
     npOpen = false;
-    np.classList.remove('open');
+    if (np.classList.contains('focus-mode') && document.fullscreenElement === document.documentElement)
+        document.exitFullscreen();
+    np.classList.remove('open', 'focus-mode', 'sing-mode');
     np.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('np-open');
     return true;
@@ -9293,7 +9623,39 @@ function initPlayerUI() {
         if (!t)
             return;
         const qOpen = np.dataset.pane === 'queue';
-        const extra = [{ icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        const extra = [
+            { icon: 'lyrics', label: np.classList.contains('sing-mode') ? 'Выйти из караоке' : 'Караоке', onClick: () => {
+                    if (np.classList.contains('sing-mode')) {
+                        np.classList.remove('sing-mode');
+                        setPane('player');
+                        return;
+                    }
+                    np.classList.remove('focus-mode');
+                    if (!lyricsOn()) {
+                        state_js_1.state.settings.showLyrics = true;
+                        (0, state_js_1.save)();
+                        (0, state_js_1.emit)('settings', 'showLyrics');
+                    }
+                    setPane('lyrics');
+                    np.classList.add('sing-mode');
+                    renderLyrics(t);
+                    updateLyrics(player_js_1.audio.currentTime, true);
+                    if (!t.lyrics?.lines?.some(l => l.words?.length))
+                        (0, ui_js_1.toast)((0, lyrics_align_js_1.canAlignLocally)() ? 'Для разметки слов запустите синхронизацию в тексте' : 'Для подсветки слов нужен Enhanced LRC или разметка с компьютера', 'info', 5500);
+                } },
+            { icon: 'disc', label: np.classList.contains('focus-mode') ? 'Обычный режим' : 'Во весь экран', onClick: () => {
+                    np.classList.remove('sing-mode');
+                    setPane('player');
+                    if (np.classList.toggle('focus-mode'))
+                        document.documentElement.requestFullscreen?.().catch(() => { });
+                    else if (document.fullscreenElement === document.documentElement)
+                        document.exitFullscreen();
+                } },
+            { icon: 'plus', label: 'Закладки трека', onClick: () => (0, listening_js_1.markers)(t) },
+            { icon: 'queue', label: 'Добавить похожие песни', onClick: () => (0, listening_js_1.similar)(t) },
+            { icon: 'vol-high', label: 'Puro Connect', onClick: connect_js_1.openConnect },
+            { icon: 'vol-high', label: 'Звуковые профили', onClick: () => (0, library_extras_js_1.showAudioProfiles)() }, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }
+        ];
         if ((0, translate_js_1.canTranslate)(t.lyrics))
             extra.push({ icon: 'translate', label: state_js_1.state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state_js_1.state.settings.lyTranslate = !state_js_1.state.settings.lyTranslate;
@@ -9304,6 +9666,29 @@ function initPlayerUI() {
         (0, actions_js_1.trackMenu)(e.currentTarget, t.id, { np: true, extra });
     });
     // свайп вниз по Now Playing на мобильных
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement)
+        np.classList.remove('focus-mode'); });
+    (0, util_js_1.$)('#leave-special').onclick = () => { np.classList.remove('focus-mode', 'sing-mode'); if (document.fullscreenElement === document.documentElement)
+        document.exitFullscreen(); setPane('player'); };
+    const art = (0, util_js_1.$)('#np-art');
+    let swipe = null;
+    art.addEventListener('touchstart', e => { swipe = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+    art.addEventListener('touchcancel', () => { swipe = null; });
+    art.addEventListener('touchend', e => {
+        if (!swipe)
+            return;
+        const dx = e.changedTouches[0].clientX - swipe.clientX, dy = e.changedTouches[0].clientY - swipe.clientY;
+        swipe = null;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+            y0 = null;
+            if (dx < 0)
+                (0, player_js_1.next)();
+            else if (player_js_1.P.idx > 0)
+                (0, player_js_1.playTrackInQueue)(player_js_1.P.idx - 1);
+            else
+                (0, player_js_1.prev)();
+        }
+    }, { passive: true });
     let y0 = null;
     np.addEventListener('touchstart', e => { y0 = e.target.closest('.pane') ? null : e.touches[0].clientY; }, { passive: true });
     np.addEventListener('touchend', e => {
@@ -9358,7 +9743,7 @@ lyBox.addEventListener('click', e => {
     (0, lyrics_auto_js_1.ensureLyrics)((0, player_js_1.current)(), { retryMiss: true });
 });
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="local-align"]'))
-    (0, lyrics_align_js_1.toggleLocalAlignment)(); });
+    (0, player_js_1.current)()?.lyrics?.source === 'genius' ? (0, lyrics_align_js_1.toggleLocalAlignment)() : (0, lyrics_align_js_1.alignPlainOnce)(); });
 lyBox.addEventListener('click', event => { if (event.target.closest('[data-ly="refine"]'))
     (0, lyrics_align_js_1.refineCurrentLyrics)(); });
 (0, state_js_1.on)('alignment-progress-ui', track => { const el = lyBox.querySelector('[data-alignment-progress]'); if (el && track === (0, player_js_1.current)())
@@ -12749,6 +13134,7 @@ function likedTracks() { return [...exports.state.likes].map(exports.getTrack).f
 defs["sync.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.syncNow = exports.canGoogle = exports.cloudReady = exports.pkeyOf = exports.sync = void 0;
+exports.connectStore = connectStore;
 exports.payload = payload;
 exports.cloudLyricsGet = cloudLyricsGet;
 exports.cloudLyricsPut = cloudLyricsPut;
@@ -12784,7 +13170,33 @@ const DEVICE = (() => {
     }
 })();
 // не переносим то, что относится к конкретному устройству
-const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy'];
+const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy', 'autoBT', 'deviceEQ', 'volumeHold'];
+function connectStore() {
+    if (!uidNow || !F || !db)
+        return null;
+    const uid = uidNow;
+    const ref = k => F.doc(db, 'sync', uid, 'blobs', 'connect-v1-' + k);
+    return { uid,
+        put: (k, value) => F.setDoc(ref(k), { kind: 'connect', key: k, data: JSON.stringify(value) }),
+        watch: (k, fn, error) => F.onSnapshot(ref(k), snap => {
+            if (snap.metadata?.fromCache)
+                return;
+            try {
+                fn(snap.exists() ? JSON.parse(snap.data().data) : null);
+            }
+            catch {
+                error();
+            }
+        }, error),
+        clear: session => F.runTransaction(db, async (tx) => {
+            const doc = await tx.get(ref('host'));
+            if (doc.exists() && JSON.parse(doc.data().data).session === session) {
+                tx.delete(ref('host'));
+                tx.delete(ref('cmd'));
+            }
+        })
+    };
+}
 exports.sync = { status: 'off', user: null, lastAt: 0, error: '' };
 let F = null, A = null, auth = null, db = null, unsub = null, timer = 0, applying = false, uidNow = '';
 const set = patch => { Object.assign(exports.sync, patch); (0, state_js_1.emit)('sync'); };
@@ -12820,6 +13232,10 @@ const mapKeys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]
 function payload() {
     const { P } = keyMaps();
     const settings = { ...state_js_1.state.settings };
+    if (settings.deviceEQ) {
+        delete settings.eq;
+        delete settings.eqCustom;
+    }
     for (const k of LOCAL_SETTINGS)
         delete settings[k];
     return {
@@ -12883,6 +13299,10 @@ async function applyRemote(R, uid) {
             state_js_1.state.tagEdits = mapKeys(R.tagEdits, I);
         if (R.settings) {
             const keep = Object.fromEntries(LOCAL_SETTINGS.map(k => [k, state_js_1.state.settings[k]]));
+            if (state_js_1.state.settings.deviceEQ) {
+                keep.eq = state_js_1.state.settings.eq;
+                keep.eqCustom = state_js_1.state.settings.eqCustom;
+            }
             Object.assign(state_js_1.state.settings, R.settings, keep);
         }
         if (R.theme)
@@ -14050,6 +14470,8 @@ function applySettings() {
     const r = document.documentElement, s = state_js_1.state.settings;
     r.dataset.accent = 'white';
     r.dataset.palette = s.palette || 'classic';
+    r.dataset.font = s.playerFont || 'default';
+    r.classList.toggle('cover-accent', !!s.coverAccent);
     r.dataset.frame = s.avatarFrame || 'plain';
     r.dataset.card = s.cardSize;
     r.dataset.lysize = s.lyricsSize;
@@ -14749,10 +15171,11 @@ exports.artistArt = artistArt;
 const artistCard = (a, { sub = true } = {}) => `<article class="card card-artist" tabindex="0" role="link" data-nav="${artistHref(a.key)}">
   <div class="card-art round">${(0, exports.artistArt)(a)}<button class="play-fab" data-action="play-artist" data-key="${(0, util_js_1.esc)(a.key)}" aria-label="Играть">${(0, icons_js_1.icon)('play')}</button></div>
   <h3 class="card-title center">${(0, util_js_1.esc)(a.name)}</h3>${sub ? `<p class="card-sub center">${(0, util_js_1.plural)(a.tracks.length, ['песня', 'песни', 'песен'])}</p>` : ''}</article>`;
+const playlistArt = (p, ts, cls = '') => state_js_1.state.covers.a['playlist:' + p.id] ? (0, exports.cov)(state_js_1.state.covers.a['playlist:' + p.id], p.id, cls) : (0, exports.mosaic)(ts, p.id, cls);
 const playlistCard = p => {
     const ts = (0, state_js_1.playlistTracks)(p);
     return `<article class="card" tabindex="0" role="link" data-nav="#/playlist/${p.id}">
-  <div class="card-art">${(0, exports.mosaic)(ts, p.id)}<button class="play-fab" data-action="play-playlist" data-id="${p.id}" aria-label="Играть">${(0, icons_js_1.icon)('play')}</button></div>
+  <div class="card-art">${playlistArt(p, ts)}<button class="play-fab" data-action="play-playlist" data-id="${p.id}" aria-label="Играть">${(0, icons_js_1.icon)('play')}</button></div>
   <h3 class="card-title">${(0, util_js_1.esc)(p.name)}</h3><p class="card-sub">${(0, util_js_1.plural)(ts.length, ['песня', 'песни', 'песен'])}</p></article>`;
 };
 const likedCard = () => `<article class="card" tabindex="0" role="link" data-nav="#/liked">
@@ -14779,7 +15202,7 @@ const lrow = ({ cover, title, sub, nav, act, round }) => `<article class="lrow" 
 const albumRow = (g, single) => lrow({ cover: (0, exports.cov)(g.cover, g.key), title: g.name, nav: albumHref(g.key), act: `data-action="play-album" data-key="${(0, util_js_1.esc)(g.key)}"`,
     sub: `${(0, exports.artistLinks)(g.artists)}${single ? ' · ' + (g.tracks.length === 1 ? 'Сингл' : 'EP') : g.year ? ' · ' + (0, util_js_1.esc)(g.year) : ''}` });
 const artistRow = a => lrow({ cover: (0, exports.artistArt)(a), round: true, title: a.name, nav: artistHref(a.key), act: `data-action="play-artist" data-key="${(0, util_js_1.esc)(a.key)}"`, sub: (0, util_js_1.plural)(a.tracks.length, ['песня', 'песни', 'песен']) });
-const playlistRow = p => { const ts = (0, state_js_1.playlistTracks)(p); return lrow({ cover: (0, exports.mosaic)(ts, p.id), title: p.name, nav: `#/playlist/${p.id}`, act: `data-action="play-playlist" data-id="${p.id}"`, sub: (0, util_js_1.plural)(ts.length, ['песня', 'песни', 'песен']) }); };
+const playlistRow = p => { const ts = (0, state_js_1.playlistTracks)(p); return lrow({ cover: playlistArt(p, ts), title: p.name, nav: `#/playlist/${p.id}`, act: `data-action="play-playlist" data-id="${p.id}"`, sub: (0, util_js_1.plural)(ts.length, ['песня', 'песни', 'песен']) }); };
 const likedRow = () => lrow({ cover: `<div class="cov liked-cov">${(0, icons_js_1.icon)('heart-fill')}</div>`, title: 'Понравившееся', nav: '#/liked', act: 'data-action="play-liked"', sub: (0, util_js_1.plural)(state_js_1.state.likes.size, ['песня', 'песни', 'песен']) });
 const newPlaylistRow = () => lrow({ cover: `<div class="cov new-cov">${(0, icons_js_1.icon)('plus')}</div>`, title: 'Новый плейлист', act: 'new-playlist', sub: 'Создать' });
 function trackRow(t, i, lid, o = {}) {
@@ -15080,7 +15503,7 @@ function playlistView(id) {
     if (!p)
         return notFound();
     const tracks = (0, state_js_1.playlistTracks)(p);
-    return playlistLike({ id: p.id, name: p.name, tracks, eyebrow: 'Плейлист', art: (0, exports.mosaic)(tracks, p.id), bg: tracks.find(t => t.cover)?.cover,
+    return playlistLike({ id: p.id, name: p.name, tracks, eyebrow: 'Плейлист', art: playlistArt(p, tracks), bg: state_js_1.state.covers.a['playlist:' + p.id] || tracks.find(t => t.cover)?.cover,
         emptyHTML: `<div class="empty compact"><div class="empty-icon">${(0, icons_js_1.icon)('playlist')}</div><h2>Плейлист пуст</h2><p>Откройте меню «⋯» у любого трека и выберите «Добавить в плейлист».</p></div>` });
 }
 function likedView() {
@@ -15255,6 +15678,11 @@ function settingsView() {
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state_js_1.state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${(0, icons_js_1.icon)('moon')}Тёмная</button><button class="${state_js_1.state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${(0, icons_js_1.icon)('sun')}Светлая</button></div>`)}
         <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic', 'Puro'], ['aurora', 'Aurora'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['sakura', 'Sakura'], ['amoled', 'AMOLED']].map(([key, label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette === key}"><i></i>${label}</button>`).join('')}</div></div>
         ${srow('Рамка аватара', '', seg('avatarFrame', [['plain', 'Нет'], ['halo', 'Сияние'], ['ring', 'Кольцо']], s.avatarFrame))}
+        ${srow('Акцент от обложки', 'Цвет кнопок и ползунков меняется вместе с треком.', sw('coverAccent', s.coverAccent))}
+        ${srow('Шрифт', 'Выберите начертание интерфейса.', seg('playerFont', [['default', 'Puro'], ['system', 'Система'], ['serif', 'С засечками']], s.playerFont || 'default'))}
+        ${srow('Нижняя панель', 'Четыре раздела в удобном порядке.', '<button class="btn btn-soft sm" data-action="edit-tabs">Настроить</button>')}
+        ${srow('Puro Connect', 'Управление с другого устройства и перенос очереди.', '<button class="btn btn-soft sm" data-action="connect-player">Открыть</button>')}
+        ${window.PuroNative?.reportOutput ? srow('Продолжать по Bluetooth', 'При подключении наушников, пока плеер запущен.', sw('autoBT', s.autoBT)) + srow('Эквалайзер для наушников', 'Запоминать настройки отдельно для каждого выхода.', sw('deviceEQ', s.deviceEQ)) + srow('Удержание громкости', 'В открытом плеере удерживайте + или − для смены песни.', sw('volumeHold', s.volumeHold)) : ''}
         ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', (0, exports.viewSwitch)(s.homeView))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
         ${srow('Плотность списков', 'Компактный режим вмещает больше строк.', seg('density', [['cozy', 'Свободно'], ['compact', 'Компактно']], s.density))}
@@ -15355,7 +15783,7 @@ function fixView(busy = '') {
 function sidebarPlaylists() {
     const items = [`<a class="side-link sub" href="#/liked" data-route="liked"><span class="mini-cov liked">${(0, icons_js_1.icon)('heart-fill')}</span><span>Понравившееся</span></a>`];
     for (const p of state_js_1.state.playlists)
-        items.push(`<a class="side-link sub" href="#/playlist/${p.id}" data-route="playlist/${p.id}">${(0, exports.mosaic)((0, state_js_1.playlistTracks)(p).slice(0, 4), p.id, 'mini-cov')}<span>${(0, util_js_1.esc)(p.name)}</span></a>`);
+        items.push(`<a class="side-link sub" href="#/playlist/${p.id}" data-route="playlist/${p.id}">${playlistArt(p, (0, state_js_1.playlistTracks)(p).slice(0, 4), 'mini-cov')}<span>${(0, util_js_1.esc)(p.name)}</span></a>`);
     for (const p of state_js_1.state.smart)
         items.push(`<a class="side-link sub" href="#/smart/${p.id}" data-route="smart/${p.id}"><span class="mini-cov smart-mini">${(0, icons_js_1.icon)('smart')}</span><span>${(0, util_js_1.esc)(p.name)}</span></a>`);
     return items.join('');
