@@ -101,7 +101,7 @@ function render({ keepScroll = false, restore = null } = {}) {
             html = profileView();
             break;
         case 'settings':
-            html = settingsView();
+            html = settingsView(r.arg);
             break;
         case 'duplicates':
             html = duplicatesView();
@@ -112,7 +112,28 @@ function render({ keepScroll = false, restore = null } = {}) {
             break;
         default: html = homeView();
     }
+    const previousSearch = keepScroll && view.querySelector('#pref-query');
+    const restoreSearchFocus = previousSearch && previousSearch === document.activeElement;
     view.innerHTML = html;
+    const search = view.querySelector('#pref-query');
+    if (search) {
+        const filter = () => {
+            const normalize = value => value.toLowerCase().replaceAll('ё','е');
+            const terms = normalize(search.value.trim()).split(/\s+/);
+            const cards = view.querySelectorAll('[data-pref]');
+            for (const card of cards) {
+                const text = normalize(card.textContent + ' ' + card.dataset.pref);
+                card.hidden = !terms.every(term => text.includes(term));
+            }
+            view.querySelector('.pref-empty').hidden = !!view.querySelector('[data-pref]:not([hidden])');
+        };
+        search.addEventListener('input', filter);
+        if (previousSearch) {
+            search.value = previousSearch.value;
+            if (restoreSearchFocus) search.focus({preventScroll:true});
+            filter();
+        }
+    }
     if (r.name === 'profile') prepareLogin(view.querySelector('[data-sc-login]'));
     if (!keepScroll) {
         view.classList.remove('enter');
@@ -436,8 +457,7 @@ function doAction(el, e) {
         case 'edit-tabs': editTabs();break;
         case 'connect-player': openConnect();break;
         case 'edit-home':
-            location.hash = '#/settings';
-            requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.home-order')?.previousElementSibling?.scrollIntoView({block:'start'})));
+            location.hash = '#/settings/home';
             break;
         case 'share-recap': {
             const text = el.closest('.puro-recap').querySelector('.recap-copy').innerText;

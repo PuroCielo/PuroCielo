@@ -215,7 +215,7 @@ function render({ keepScroll = false, restore = null } = {}) {
             html = (0, views_js_1.profileView)();
             break;
         case 'settings':
-            html = (0, views_js_1.settingsView)();
+            html = (0, views_js_1.settingsView)(r.arg);
             break;
         case 'duplicates':
             html = (0, views_js_1.duplicatesView)();
@@ -226,7 +226,29 @@ function render({ keepScroll = false, restore = null } = {}) {
             break;
         default: html = (0, views_js_1.homeView)();
     }
+    const previousSearch = keepScroll && view.querySelector('#pref-query');
+    const restoreSearchFocus = previousSearch && previousSearch === document.activeElement;
     view.innerHTML = html;
+    const search = view.querySelector('#pref-query');
+    if (search) {
+        const filter = () => {
+            const normalize = value => value.toLowerCase().replaceAll('ё', 'е');
+            const terms = normalize(search.value.trim()).split(/\s+/);
+            const cards = view.querySelectorAll('[data-pref]');
+            for (const card of cards) {
+                const text = normalize(card.textContent + ' ' + card.dataset.pref);
+                card.hidden = !terms.every(term => text.includes(term));
+            }
+            view.querySelector('.pref-empty').hidden = !!view.querySelector('[data-pref]:not([hidden])');
+        };
+        search.addEventListener('input', filter);
+        if (previousSearch) {
+            search.value = previousSearch.value;
+            if (restoreSearchFocus)
+                search.focus({ preventScroll: true });
+            filter();
+        }
+    }
     if (r.name === 'profile')
         (0, soundcloud_login_js_1.prepareLogin)(view.querySelector('[data-sc-login]'));
     if (!keepScroll) {
@@ -586,8 +608,7 @@ function doAction(el, e) {
             (0, connect_js_1.openConnect)();
             break;
         case 'edit-home':
-            location.hash = '#/settings';
-            requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.home-order')?.previousElementSibling?.scrollIntoView({ block: 'start' })));
+            location.hash = '#/settings/home';
             break;
         case 'share-recap': {
             const text = el.closest('.puro-recap').querySelector('.recap-copy').innerText;
@@ -14064,7 +14085,7 @@ function block(mode, title, { cards, rows, href, railMax = 14, gridMax = 18, lis
 const HOME_VIEWS = [['rail', 'view-rail', 'Лента'], ['grid', 'view-grid', 'Сетка'], ['list', 'view-list', 'Список']];
 const viewSwitch = mode => `<div class="seg seg-icons" role="group" aria-label="Вид главной">${HOME_VIEWS.map(([k, ic, n]) => `<button class="${k === mode ? 'on' : ''}" data-action="home-view" data-v="${k}" title="${n}" aria-label="${n}">${(0, icons_js_1.icon)(ic)}</button>`).join('')}</div>`;
 exports.viewSwitch = viewSwitch;
-// Разделы главной: порядок и видимость настраиваются (Настройки → Главная)
+// Разделы главной: порядок и видимость настраиваются (Настройки → Главная и навигация)
 exports.HOME_SECTIONS = [['continue', 'Продолжить'], ['quick', 'Быстрые кнопки'], ['recents', 'Недавно прослушанное'], ['mixes', 'Миксы для вас'], ['albums', 'Альбомы'], ['singles', 'Синглы'], ['playlists', 'Плейлисты'], ['artists', 'Артисты']];
 function homeOrder() {
     const all = exports.HOME_SECTIONS.map(x => x[0]), o = (state_js_1.state.settings.homeOrder || []).filter(k => all.includes(k));
@@ -14100,10 +14121,10 @@ function updatesView() {
         ['playlist', 'Your playlists', 'Open a playlist and use ⋯ to choose a photo or restore the collage.']
     ] : [
         ['lyrics', 'Караоке', 'Включите песню и выберите «⋯ → Караоке». Если в тексте есть метки слов, подсветка следует за вокалом.'],
-        ['vol-high', 'Puro Connect', 'Войдите в один аккаунт на двух устройствах. В настройках плеера включите приём команд, а на втором устройстве откройте пульт.'],
+        ['vol-high', 'Puro Connect', 'Войдите в один аккаунт на двух устройствах. В разделе «Аккаунт и устройства» включите приём команд, а на втором устройстве откройте пульт.'],
         ['plus', 'Закладки трека', 'В меню «⋯» сохраните позицию, чтобы позже вернуться к любимому моменту.'],
         ['queue', 'Похожие песни', 'Через «⋯» добавьте в очередь треки из медиатеки по артисту, альбому и жанру.'],
-        ['edit', 'Оформление', 'В настройках выберите шрифт, акцент от обложки и порядок кнопок нижней панели.'],
+        ['edit', 'Оформление', 'Шрифт и акцент от обложки — во «Внешнем виде». Порядок кнопок — в разделе «Главная и навигация».'],
         ['playlist', 'Обложки плейлистов', 'Откройте плейлист и нажмите «⋯», чтобы выбрать своё фото или вернуть коллаж.']
     ];
     return pageHead(en ? 'What’s new' : 'Что нового', en ? 'Web player' : 'Веб-плеер') +
@@ -14450,95 +14471,157 @@ function accountSection() {
         ${srow('Синхронизация между устройствами', 'Войдите тем же аккаунтом, что на сайте, — лайки, плейлисты, прослушивания, обложки, точные тексты песен и настройки станут общими для телефона и компьютера. Музыка остаётся на каждом устройстве.', sync_js_1.sync.status === 'loading' ? '<span class="ly-spin"></span>' : `${(0, sync_js_1.canGoogle)() ? `<button class="btn btn-soft sm" data-action="sync-google">Google</button>` : ''}<button class="btn btn-primary sm" data-action="sync-email">Войти по почте</button>`)}
       </div>${err}`;
 }
-function settingsView() {
+function settingsView(section) {
     const s = state_js_1.state.settings;
     const sleepOpts = [[0, 'Выкл'], [15, '15'], [30, '30'], [45, '45'], [60, '60'], ['track', 'Трек']];
     const sleepCur = player_js_1.sleepState.endOfTrack ? 'track' : player_js_1.sleepState.until ? Math.round((player_js_1.sleepState.until - Date.now()) / 60000 / 15) * 15 : 0;
-    return `<div class="settings-page"><header class="page-head"><div><h1>Настройки</h1><p class="page-sub">Подстройте плеер под себя</p></div></header>
-      ${accountSection()}
-      <div class="settings">${srow('Музыкальные сервисы', 'SoundCloud · ListenBrainz', '<button class="btn btn-soft sm" data-action="music-accounts">Открыть</button>')}</div>
-      <h2 class="sg-title">Внешний вид</h2>
+    const en = (0, i18n_js_1.isEn)();
+    const groups = [
+        {
+            id: 'appearance', icon: 'sun', title: en ? 'Appearance' : 'Внешний вид',
+            hint: en ? 'Font, theme, palette and background' : 'Шрифт, тема, палитра и фон',
+            keywords: 'цвет оформление тёмная светлая обложка аватар рамка акцент обложки скругление плотность списков анимации размер карточек движение экономия ресурсов avatar accent cover corners density animation cards motion eco',
+            body: () => `
       <div class="settings">
+        ${srow('Шрифт', 'Выберите начертание интерфейса.', seg('playerFont', [['default', 'Puro'], ['system', 'Система'], ['serif', 'С засечками']], s.playerFont || 'default'))}
         ${srow('Тема оформления', 'Тёмная по умолчанию, светлая — для яркого дня.', `<div class="seg"><button class="${state_js_1.state.theme === 'dark' ? 'on' : ''}" data-action="set-theme" data-v="dark">${(0, icons_js_1.icon)('moon')}Тёмная</button><button class="${state_js_1.state.theme === 'light' ? 'on' : ''}" data-action="set-theme" data-v="light">${(0, icons_js_1.icon)('sun')}Светлая</button></div>`)}
         <div class="puro-palettes"><h3>Палитра</h3><div class="palette-grid">${[['classic', 'Puro'], ['aurora', 'Aurora'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['ocean', 'Ocean'], ['sakura', 'Sakura'], ['amoled', 'AMOLED']].map(([key, label]) => `<button data-action="set-setting" data-k="palette" data-v="${key}" data-swatch="${key}" aria-pressed="${s.palette === key}"><i></i>${label}</button>`).join('')}</div></div>
-        ${srow('Рамка аватара', '', seg('avatarFrame', [['plain', 'Нет'], ['halo', 'Сияние'], ['ring', 'Кольцо']], s.avatarFrame))}
         ${srow('Акцент от обложки', 'Цвет кнопок и ползунков меняется вместе с треком.', sw('coverAccent', s.coverAccent))}
-        ${srow('Шрифт', 'Выберите начертание интерфейса.', seg('playerFont', [['default', 'Puro'], ['system', 'Система'], ['serif', 'С засечками']], s.playerFont || 'default'))}
-        ${srow('Нижняя панель', 'Четыре раздела в удобном порядке.', '<button class="btn btn-soft sm" data-action="edit-tabs">Настроить</button>')}
-        ${srow('Puro Connect', 'Управление с другого устройства и перенос очереди.', '<button class="btn btn-soft sm" data-action="connect-player">Открыть</button>')}
-        ${window.PuroNative?.reportOutput ? srow('Продолжать по Bluetooth', 'При подключении наушников, пока плеер запущен.', sw('autoBT', s.autoBT)) + srow('Эквалайзер для наушников', 'Запоминать настройки отдельно для каждого выхода.', sw('deviceEQ', s.deviceEQ)) + srow('Удержание громкости', 'В открытом плеере удерживайте + или − для смены песни.', sw('volumeHold', s.volumeHold)) : ''}
-        ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', (0, exports.viewSwitch)(s.homeView))}
+        ${srow('Рамка аватара', '', seg('avatarFrame', [['plain', 'Нет'], ['halo', 'Сияние'], ['ring', 'Кольцо']], s.avatarFrame))}
         ${srow('Скругление обложек', 'Мягкие или строгие углы.', seg('corners', [['round', 'Мягкие'], ['sharp', 'Острые']], s.corners))}
         ${srow('Плотность списков', 'Компактный режим вмещает больше строк.', seg('density', [['cozy', 'Свободно'], ['compact', 'Компактно']], s.density))}
-        ${srow('Анимации интерфейса', 'Выключите, если приложение работает на слабом устройстве.', sw('anim', s.anim))}
         ${srow('Размер карточек', 'Обложки в рядах и сетках.', seg('cardSize', [['s', 'Мелкие'], ['m', 'Средние'], ['l', 'Крупные']], s.cardSize))}
-        ${srow('Язык', 'Язык интерфейса плеера.', seg('lang', [['ru', 'Русский'], ['en', 'English']], s.lang || 'ru'))}
-      </div>
-
-      <h2 class="sg-title">Главная</h2>
-      <div class="settings home-order">
-        <p class="set-note">Порядок разделов на главной: стрелками двигайте выше или ниже, выключателем — скрывайте.</p>
-        ${(() => { const o = homeOrder(), hid = (0, exports.homeHidden)(), names = Object.fromEntries(exports.HOME_SECTIONS); return o.map((k, i) => `<div class="setting ho-row"><div><h3>${names[k]}</h3></div><div class="setting-ctl"><button class="icon-btn" data-action="home-move" data-k="${k}" data-d="-1" aria-label="Выше" title="Выше" ${i === 0 ? 'disabled' : ''}>${(0, icons_js_1.icon)('chev-up')}</button><button class="icon-btn" data-action="home-move" data-k="${k}" data-d="1" aria-label="Ниже" title="Ниже" ${i === o.length - 1 ? 'disabled' : ''}>${(0, icons_js_1.icon)('chev-down')}</button><button class="switch ${hid.has(k) ? '' : 'on'}" role="switch" aria-checked="${!hid.has(k)}" data-action="home-toggle" data-k="${k}"><i></i></button></div></div>`).join(''); })()}
-      </div>
-
-      <h2 class="sg-title">Фон</h2>
-      <div class="settings">
-        ${srow('Экономия ресурсов', 'Отключает движение, размытие фона, прозрачные эффекты и спектр. Обычные настройки сохраняются; музыка продолжает играть.', sw('ecoMode', s.ecoMode))}
+        ${srow('Анимации интерфейса', 'Выключите, если приложение работает на слабом устройстве.', sw('anim', s.anim))}
         ${srow('Фон от обложки', 'Тёмная тема: чёрный фон и мягкое свечение в цвет обложки. Светлая тема: свет от самой обложки.', sw('bgCover', s.bgCover))}
         ${srow('Движение фона', 'Свет от обложки медленно плывёт.', sw('bgAnim', s.bgAnim))}
-      </div>
-
-      <h2 class="sg-title">Воспроизведение</h2>
+        ${srow('Экономия ресурсов', 'Отключает движение, размытие фона, прозрачные эффекты и спектр. Обычные настройки сохраняются; музыка продолжает играть.', sw('ecoMode', s.ecoMode))}
+      </div>`
+        },
+        {
+            id: 'audio', icon: 'vol-high', title: en ? 'Audio & playback' : 'Звук и воспроизведение',
+            hint: en ? 'Equalizer, volume and sleep timer' : 'Эквалайзер, громкость и таймер сна',
+            keywords: 'звук сон профиль профили наушники переход перемотка спектр bluetooth eq headphones profiles transition seek visualizer',
+            body: () => `
       <div class="settings">
-        ${srow('Искать обложки', 'Если у песни или альбома нет обложки, плеер найдёт её сам. Заодно найдёт фото артистов.', sw('autoCovers', s.autoCovers !== false))}
-        ${srow('Убирать приписки сайтов', 'Например, «Династия (Sefon.Pro)» → «Династия». Файлы не меняются.', sw('stripSource', s.stripSource !== false))}
+        ${srow('Эквалайзер', 'Подстройка звука: готовая настройка или своя.', seg('eq', [...Object.entries(player_js_1.EQ_PRESETS).map(([k, p]) => [k, p.name]), ['custom', 'Своя']], s.eq || 'flat'))}
+        ${s.eq === 'custom' ? `<div class="setting eq-row">${player_js_1.EQ_BANDS.map((f, i) => `<label class="eq-band"><input type="range" class="eq-slider" min="-12" max="12" step="1" value="${(s.eqCustom || [])[i] || 0}" data-i="${i}" aria-label="${f < 1000 ? f + ' Гц' : f / 1000 + ' кГц'}"><b>${(s.eqCustom || [])[i] > 0 ? '+' : ''}${(s.eqCustom || [])[i] || 0}</b><span>${f < 1000 ? f + ' Гц' : f / 1000 + ' кГц'}</span></label>`).join('')}</div>` : ''}
+        ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
+        ${srow('Одинаковая громкость', 'Тихие песни звучат громче, громкие — тише, и не нужно тянуться к регулятору. Плеер измеряет громкость, когда песня включается первый раз; файлы не меняются.', sw('normalize', s.normalize !== false))}
+        ${srow('Переход между треками', 'Плавный: конец песни затихает, следующая нарастает. «Без пауз» — для альбомов, где песни перетекают одна в другую.', seg('transition', [[0, 'Обычный'], [-1, 'Без пауз'], [3, '3 с'], [6, '6 с'], [10, '10 с']], s.transition || 0))}
+        ${srow('Таймер сна', `Музыка плавно затихнет и остановится. Сейчас: ${sleepLabel()}.`, `<div class="seg">${sleepOpts.map(([v, n]) => `<button class="${String(sleepCur) === String(v) ? 'on' : ''}" data-action="sleep" data-v="${v}">${n}</button>`).join('')}</div>`)}
+        ${srow('Шаг перемотки', 'Стрелки ← / → на клавиатуре.', seg('seekStep', [[5, '5 с'], [10, '10 с'], [15, '15 с'], [30, '30 с']], s.seekStep))}
+        ${srow('Спектр в Now Playing', 'Анимация звука рядом с обложкой.', sw('visualizer', s.visualizer))}
+        ${window.PuroNative?.reportOutput ? srow('Продолжать по Bluetooth', 'При подключении наушников, пока плеер запущен.', sw('autoBT', s.autoBT)) + srow('Эквалайзер для наушников', 'Запоминать настройки отдельно для каждого выхода.', sw('deviceEQ', s.deviceEQ)) + srow('Удержание громкости', 'В открытом плеере удерживайте + или − для смены песни.', sw('volumeHold', s.volumeHold)) : ''}
+      </div>`
+        },
+        {
+            id: 'lyrics', icon: 'lyrics', title: en ? 'Lyrics & karaoke' : 'Тексты и караоке',
+            hint: en ? 'Text size, search and timing' : 'Размер текста, поиск и синхронизация',
+            keywords: 'текст genius сервер слова выравнивание справа proxy server sync words alignment',
+            body: () => `
+      <div class="settings">
+        ${srow('Размер текста', 'Строки в режиме караоке.', seg('lyricsSize', [['s', 'Мелкий'], ['m', 'Средний'], ['l', 'Крупный']], s.lyricsSize))}
+        ${srow('Показывать текст справа', 'Выключите, если хотите просто слушать: плеер плавно переедет в центр. Тот же переключатель есть в самом плеере.', sw('showLyrics', s.showLyrics !== false))}
         ${srow('Тексты песен', 'Если в файле нет текста, плеер сам ищет его онлайн. Не нашёл — покажет «Текст не найден».', sw('autoLyrics', s.autoLyrics))}
         ${!window.PuroDesktop && !native_js_1.isNative ? srow('Синхронизация через Windows', (0, lyrics_connection_js_1.desktopConnected)() ? 'Подключено. Аудио обрабатывается на этом компьютере. Не закрывайте Windows-приложение.' : 'Бесплатно, без сервера: откройте Puro Cielo для Windows 1.15.0 или новее на этом компьютере и подключитесь. Разрешите доступ к локальной сети, если браузер спросит. Разрешённое подключение восстанавливается автоматически, пока вкладка открыта.', `<button class="btn btn-soft sm" data-action="connect-desktop" ${(0, lyrics_connection_js_1.desktopConnecting)() ? 'disabled' : ''}>${(0, lyrics_connection_js_1.desktopConnecting)() ? 'Подключение…' : (0, lyrics_connection_js_1.desktopConnected)() ? '● Подключено · Отключиться' : (0, lyrics_connection_js_1.desktopRemembered)() ? '↻ Ожидание Windows · Подключить' : 'Подключить Windows'}</button>${!(0, lyrics_connection_js_1.desktopConnected)() && (0, lyrics_connection_js_1.desktopRemembered)() ? '<button class="btn btn-soft sm" data-action="stop-desktop">Не подключаться автоматически</button>' : ''}${!(0, lyrics_connection_js_1.desktopConnected)() ? `<a class="btn btn-soft sm" href="${lyrics_connection_js_1.windowsDownload}" target="_blank" rel="noopener">Скачать Windows</a>` : ''}`) : ''}
         ${(0, lyrics_align_js_1.canAlignLocally)() ? srow('Автосинхронизация Genius', 'Плеер сопоставит текст Genius с вокалом. Обработка идёт на компьютере и подходит для песен до 15 минут. При первом запуске нужны интернет и несколько ГБ для моделей.', `<button class="btn btn-soft sm" data-action="toggle-local-alignment">${(0, lyrics_align_js_1.localAlignmentEnabled)() ? 'Отключить и остановить' : 'Включить'}</button>`) : ''}
         ${srow('Найти тексты для всей библиотеки', 'Плеер сам проверит все песни без текста. Не нашёл — будет «Текст не найден».', `<button class="btn btn-soft sm" data-action="find-lyrics">${(0, icons_js_1.icon)('lyrics')}Найти</button>`)}
-        ${srow('Показывать текст справа', 'Выключите, если хотите просто слушать: плеер плавно переедет в центр. Тот же переключатель есть в самом плеере.', sw('showLyrics', s.showLyrics !== false))}
         ${srow('Свой сервер текстов', s.lyricsProxy ? (0, util_js_1.esc)(s.lyricsProxy) : 'Адрес вашего Cloudflare Worker: добавляет NetEase и Genius (см. папку worker).', `<button class="btn btn-soft sm" data-action="lyrics-proxy">${(0, icons_js_1.icon)('edit')}Указать</button>`)}
-        ${srow('Размер текста', 'Строки в режиме караоке.', seg('lyricsSize', [['s', 'Мелкий'], ['m', 'Средний'], ['l', 'Крупный']], s.lyricsSize))}
-        ${srow('Таймер сна', `Музыка плавно затихнет и остановится. Сейчас: ${sleepLabel()}.`, `<div class="seg">${sleepOpts.map(([v, n]) => `<button class="${String(sleepCur) === String(v) ? 'on' : ''}" data-action="sleep" data-v="${v}">${n}</button>`).join('')}</div>`)}
-        ${srow('Одинаковая громкость', 'Тихие песни звучат громче, громкие — тише, и не нужно тянуться к регулятору. Плеер измеряет громкость, когда песня включается первый раз; файлы не меняются.', sw('normalize', s.normalize !== false))}
-        ${srow('Переход между треками', 'Плавный: конец песни затихает, следующая нарастает. «Без пауз» — для альбомов, где песни перетекают одна в другую.', seg('transition', [[0, 'Обычный'], [-1, 'Без пауз'], [3, '3 с'], [6, '6 с'], [10, '10 с']], s.transition || 0))}
-        ${srow('Эквалайзер', 'Подстройка звука: готовая настройка или своя.', seg('eq', [...Object.entries(player_js_1.EQ_PRESETS).map(([k, p]) => [k, p.name]), ['custom', 'Своя']], s.eq || 'flat'))}
-        ${s.eq === 'custom' ? `<div class="setting eq-row">${player_js_1.EQ_BANDS.map((f, i) => `<label class="eq-band"><input type="range" class="eq-slider" min="-12" max="12" step="1" value="${(s.eqCustom || [])[i] || 0}" data-i="${i}" aria-label="${f < 1000 ? f + ' Гц' : f / 1000 + ' кГц'}"><b>${(s.eqCustom || [])[i] > 0 ? '+' : ''}${(s.eqCustom || [])[i] || 0}</b><span>${f < 1000 ? f + ' Гц' : f / 1000 + ' кГц'}</span></label>`).join('')}</div>` : ''}
-        ${srow('Шаг перемотки', 'Стрелки ← / → на клавиатуре.', seg('seekStep', [[5, '5 с'], [10, '10 с'], [15, '15 с'], [30, '30 с']], s.seekStep))}
-        ${srow('Спектр в Now Playing', 'Анимация звука рядом с обложкой.', sw('visualizer', s.visualizer))}
-      </div>
-
-      <h2 class="sg-title">Порядок в медиатеке</h2>
+      </div>`
+        },
+        {
+            id: 'home', icon: 'home', title: en ? 'Home & navigation' : 'Главная и навигация',
+            hint: en ? 'Bottom bar and section order' : 'Нижняя панель и порядок разделов',
+            keywords: 'нижняя панель вкладки экран артисты альбомы плейлисты tabs layout albums artists playlists',
+            body: () => `
       <div class="settings">
+        ${srow('Нижняя панель', 'Четыре раздела в удобном порядке.', '<button class="btn btn-soft sm" data-action="edit-tabs">Настроить</button>')}
+        ${srow('Главный экран', 'Как показывать альбомы, синглы, плейлисты и артистов.', (0, exports.viewSwitch)(s.homeView))}
+      </div>
+      <h2 class="sg-title">Главная</h2>
+      <div class="settings home-order">
+        <p class="set-note">Порядок разделов на главной: стрелками двигайте выше или ниже, выключателем — скрывайте.</p>
+        ${(() => { const o = homeOrder(), hid = (0, exports.homeHidden)(), names = Object.fromEntries(exports.HOME_SECTIONS); return o.map((k, i) => `<div class="setting ho-row"><div><h3>${names[k]}</h3></div><div class="setting-ctl"><button class="icon-btn" data-action="home-move" data-k="${k}" data-d="-1" aria-label="Выше" title="Выше" ${i === 0 ? 'disabled' : ''}>${(0, icons_js_1.icon)('chev-up')}</button><button class="icon-btn" data-action="home-move" data-k="${k}" data-d="1" aria-label="Ниже" title="Ниже" ${i === o.length - 1 ? 'disabled' : ''}>${(0, icons_js_1.icon)('chev-down')}</button><button class="switch ${hid.has(k) ? '' : 'on'}" role="switch" aria-checked="${!hid.has(k)}" data-action="home-toggle" data-k="${k}"><i></i></button></div></div>`).join(''); })()}
+      </div>`
+        },
+        {
+            id: 'account', icon: 'user', title: en ? 'Account & devices' : 'Аккаунт и устройства',
+            hint: en ? 'Puro Connect, sign-in and services' : 'Puro Connect, вход и сервисы',
+            keywords: 'музыкальные сервисы синхронизация музыка пульт soundcloud listenbrainz sync remote google почта email',
+            body: () => `
+      ${accountSection()}
+      <div class="settings">${srow('Музыкальные сервисы', 'SoundCloud · ListenBrainz', '<button class="btn btn-soft sm" data-action="music-accounts">Открыть</button>')}</div>
+      <div class="settings">
+        ${srow('Puro Connect', 'Управление с другого устройства и перенос очереди.', '<button class="btn btn-soft sm" data-action="connect-player">Открыть</button>')}
+      </div>`
+        },
+        {
+            id: 'library', icon: 'library', title: en ? 'Library' : 'Медиатека',
+            hint: en ? 'Artwork, song details and duplicates' : 'Обложки, данные песен и дубликаты',
+            keywords: 'дубликаты песни без данных пересканировать теги приписки сайтов история недавно прослушанное tags rescan covers history recent',
+            body: () => `
+      <div class="settings">
+        ${srow('Искать обложки', 'Если у песни или альбома нет обложки, плеер найдёт её сам. Заодно найдёт фото артистов.', sw('autoCovers', s.autoCovers !== false))}
+        ${srow('Убирать приписки сайтов', 'Например, «Династия (Sefon.Pro)» → «Династия». Файлы не меняются.', sw('stripSource', s.stripSource !== false))}
+        ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
         ${srow('Пересканировать данные', 'Перечитать теги и найти исполнителей. Изменения появятся в списке для проверки; ручные правки сохранятся.', `<button class="btn btn-soft sm" data-action="rescan-library">Пересканировать</button>`)}
         ${srow('Песни без данных', 'Песни без артиста, обложки или текста. Плеер попробует найти всё сам.', `<a class="btn btn-soft sm" href="#/fix">${(0, icons_js_1.icon)('sparkle')}Открыть</a>`)}
         ${srow('Дубликаты', 'Песни, которые есть в медиатеке дважды. Лишние копии можно удалить одной кнопкой.', `<a class="btn btn-soft sm" href="#/duplicates">${(0, icons_js_1.icon)('copy')}Открыть</a>`)}
-      </div>
-
-      <h2 class="sg-title">Приложение</h2>
-      <div class="settings">
-        ${srow('Данные медиатеки', 'Изменить артиста, альбом, год и обложку у нескольких треков. Последнюю правку можно отменить.', `<button class="btn btn-soft sm" data-action="batch-tags">Редактировать</button>`)}
-        ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
-        ${srow('Звуковые профили', 'Сохранённый звук для наушников и колонок.', `<button class="btn btn-soft sm" data-action="audio-profiles">Открыть</button>`)}
-        ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
-        ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.22.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
-        ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
-        ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
-        ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
-        ${srow('Резервная копия', 'Плейлисты, лайки, настройки и профиль — в один файл.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="backup-export">${(0, icons_js_1.icon)('download')}Сохранить</button><button class="btn btn-soft sm" data-action="backup-import">${(0, icons_js_1.icon)('upload')}Загрузить</button></div>`)}
         ${srow('Недавно прослушанное', 'Очистить историю на главной.', `<button class="btn btn-soft sm" data-action="clear-recents">${(0, icons_js_1.icon)('trash')}Очистить</button>`)}
-        ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
-        ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
+      </div>`
+        },
+        {
+            id: 'storage', icon: 'folder', title: en ? 'Files & storage' : 'Файлы и память',
+            hint: en ? 'Downloads, cache and backup' : 'Загрузки, кэш и резервная копия',
+            keywords: 'хранилище место на устройстве скачанная музыка папка библиотека кеш экспорт импорт folder library import export',
+            body: () => `
+      <div class="settings">
+        ${srow('Место на устройстве', 'Размер музыки и кэша. Очистка временных данных отдельно от песен и сохранённых текстов.', `<button class="btn btn-soft sm" data-action="storage-info">Управлять</button>`)}
+        ${srow('Скачанная музыка', 'Удаление аудио с сохранением записей в медиатеке и плейлистах.', `<button class="btn btn-soft sm" data-action="music-cache">Управлять</button>`)}
+        ${native_js_1.isNative ? srow('Папка с музыкой', (0, native_js_1.folderName)() ? `Выбрана: ${(0, util_js_1.esc)((0, native_js_1.folderName)())}. Новые файлы подхватываются при каждом запуске.` : 'Выберите папку с музыкой. Плеер добавит найденные в ней треки.', `<div class="row-btns"><button class="btn btn-primary sm" data-action="add-folder">${(0, icons_js_1.icon)('folder')}${(0, native_js_1.folderName)() ? 'Сменить' : 'Выбрать'}</button>${(0, native_js_1.folderName)() ? `<button class="btn btn-soft sm" data-action="rescan">Обновить</button>` : ''}</div>`) : ''}
         ${!native_js_1.isNative && window.showDirectoryPicker ? srow('Папка для загрузок', local_files_js_1.destination ? 'Новые загрузки по ссылке и из SoundCloud сохраняются в папку «' + (0, util_js_1.esc)(local_files_js_1.destination.name) + '».' : 'Сейчас загрузки хранятся в плеере. Выберите папку для новых треков по ссылке и из SoundCloud.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="download-folder">${(0, icons_js_1.icon)('folder')}Выбрать папку</button>${local_files_js_1.destination ? '<button class="btn btn-soft sm" data-action="download-folder" data-reset="yes">Хранить в плеере</button>' : ''}</div>`) : ''}
         ${srow('Библиотека', native_js_1.isNative ? 'Можно выбрать папку целиком или добавлять треки по одному. Сами файлы остаются на устройстве.' : 'Музыка играет из исходной папки. Выберите её повторно, чтобы заменить совпадающие копии ссылками.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="add-files">${(0, icons_js_1.icon)('plus')}Добавить</button>${native_js_1.isNative ? '' : '<button class="btn btn-soft sm" data-action="add-folder">Выбрать папку</button>'}<button class="btn btn-soft sm btn-danger" data-action="clear-library">${(0, icons_js_1.icon)('trash')}Очистить</button></div>`)}
-      </div>
-  </div>`;
+        ${srow('Резервная копия', 'Плейлисты, лайки, настройки и профиль — в один файл.', `<div class="row-btns"><button class="btn btn-soft sm" data-action="backup-export">${(0, icons_js_1.icon)('download')}Сохранить</button><button class="btn btn-soft sm" data-action="backup-import">${(0, icons_js_1.icon)('upload')}Загрузить</button></div>`)}
+      </div>`
+        },
+        {
+            id: 'app', icon: 'settings', title: en ? 'App' : 'Приложение',
+            hint: en ? 'Language, startup and diagnostics' : 'Язык, запуск и диагностика',
+            keywords: 'обновления заставка не гасить экран сбросить настройки горячие клавиши версия updates splash screen reset keyboard shortcuts version',
+            body: () => `
+      <div class="settings">
+        ${srow('Язык', 'Язык интерфейса плеера.', seg('lang', [['ru', 'Русский'], ['en', 'English']], s.lang || 'ru'))}
+        ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
+        ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
+        ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.22.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
+        ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
+      </div>`
+        }
+    ];
+    const currentGroup = groups.find(g => g.id === section);
+    const title = en ? 'Settings' : 'Настройки';
+    if (currentGroup)
+        return `<div class="settings-page">
+      <a class="pref-back" href="#/settings">${(0, icons_js_1.icon)('chev-left')}${en ? 'All settings' : 'Все настройки'}</a>
+      <header class="page-head"><h1>${currentGroup.title}</h1></header>
+      ${currentGroup.body()}</div>`;
+    const search = en ? 'Search settings' : 'Поиск по настройкам';
+    return `<div class="settings-page">
+      <header class="page-head"><h1>${title}</h1></header>
+      <label class="pref-search">${(0, icons_js_1.icon)('search')}<input id="pref-query" type="search" autocomplete="off" placeholder="${search}" aria-label="${search}"></label>
+      <nav class="pref-grid" aria-label="${title}">${groups.map(g => `
+        <a href="#/settings/${g.id}" data-pref="${g.keywords}">
+          <span>${(0, icons_js_1.icon)(g.icon)}</span><div><strong>${g.title}</strong><small>${g.hint}</small></div>${(0, icons_js_1.icon)('chev-right')}
+        </a>`).join('')}</nav>
+      <p class="pref-empty" role="status" hidden>${en ? 'No matching sections' : 'Разделы не найдены'}</p>
+    </div>`;
 }
 // ---------- Дубликаты ----------
 function duplicatesView() {
     const groups = (0, tools_js_1.duplicateGroups)(), extra = groups.reduce((n, g) => n + g.extra.length, 0);
-    const back = `<a class="btn btn-soft sm" href="#/settings">${(0, icons_js_1.icon)('chev-left')}Настройки</a>`;
+    const back = `<a class="btn btn-soft sm" href="#/settings/library">${(0, icons_js_1.icon)('chev-left')}Медиатека</a>`;
     if (!groups.length)
         return pageHead('Дубликаты', 'Повторов нет', back) + `<div class="empty compact"><div class="empty-icon">${(0, icons_js_1.icon)('check')}</div><h2>Повторов не найдено</h2><p>Плеер сравнил названия, артистов и длину всех песен — одинаковых нет.</p></div>`;
     const row = (t, keep) => `<div class="dup-row ${keep ? 'keep' : ''}" data-track-id="${(0, util_js_1.esc)(t.id)}">
@@ -14553,7 +14636,7 @@ function duplicatesView() {
 }
 // ---------- Песни без данных ----------
 function fixView(busy = '') {
-    const m = (0, tools_js_1.missing)(), back = `<a class="btn btn-soft sm" href="#/settings">${(0, icons_js_1.icon)('chev-left')}Настройки</a>`;
+    const m = (0, tools_js_1.missing)(), back = `<a class="btn btn-soft sm" href="#/settings/library">${(0, icons_js_1.icon)('chev-left')}Медиатека</a>`;
     const total = new Set([...m.artist, ...m.cover, ...m.lyrics]).size;
     if (!m.all.length)
         return pageHead('Песни без данных', '', back) + emptyState(true);

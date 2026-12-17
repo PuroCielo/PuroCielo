@@ -31,6 +31,33 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('mobile settings directory, search and deep links', async ctx=>{
+      ctx.setDefaultTimeout(6000);
+      const p=await ctx.newPage();
+      await p.setViewportSize({width:360,height:740});
+      await p.goto(base+'/app/#/settings');
+      const search=p.locator('#pref-query');
+      await search.fill('шрифт');
+      assert.equal(await p.locator('[data-pref]:visible').count(),1);
+      await search.fill('неттакого');
+      await p.locator('.pref-empty').waitFor();
+      await search.fill('');
+      const links=await p.locator('[data-pref]').evaluateAll(nodes=>nodes.map(n=>n.hash));
+      assert.equal(links.length,8);
+      for(const hash of links){
+        await p.locator('[href="'+hash+'"]').first().click();
+        await p.locator('.settings-page .setting').first().waitFor();
+        if(hash.endsWith('/appearance')){
+          await p.locator('[data-k="playerFont"][data-v="serif"]').click();
+          await p.reload();
+          await p.locator('[data-k="playerFont"]').first().waitFor();
+        }
+        assert.equal(await p.evaluate(()=>location.hash),hash);
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),hash);
+        await p.locator('.pref-back').click();
+        await search.waitFor();
+      }
+    });
     await check('web updates on empty home and settings',async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p=await ctx.newPage();await p.goto(base+'/app/#/home');
@@ -38,11 +65,12 @@ const server = http.createServer((req, res) => {
       await p.locator('.news-grid article').first().waitFor();
       assert.equal(await p.locator('.news-grid article').count(),6);
       await p.locator('.news-actions a[href="#/settings"]').click();
+      await p.locator('[href="#/settings/account"]').click();
       await p.locator('[data-action="connect-player"]').first().waitFor();
     });
     await check('listening device profiles and custom playlist covers',async ctx=>{
       ctx.setDefaultTimeout(7500);
-      const p=await ctx.newPage();await p.goto(base+'/app/#/settings');
+      const p=await ctx.newPage();await p.goto(base+'/app/#/settings/audio');
       await p.evaluate(()=>{__puro.state.settings.deviceEQ=true;window.__puroOutput('headset1','A',false)});
       await p.locator('[data-k="eq"][data-v="bass"]').click();
       await p.evaluate(()=>window.__puroOutput('headset2','B',false));
@@ -63,11 +91,12 @@ const server = http.createServer((req, res) => {
     await check('listening modes, word gaps, bookmarks, tabs and swipe', async ctx=>{
       ctx.setDefaultTimeout(6000);
       const p=await ctx.newPage();await p.setViewportSize({width:390,height:844});
-      await p.goto(base+'/app/#/settings');
+      await p.goto(base+'/app/#/settings/home');
       await p.locator('[data-action="edit-tabs"]').click();
       await p.locator('.pc-select select').first().selectOption('stats');
       await p.locator('.modal-body button').last().click();
       assert.equal(await p.locator('#tabbar a').first().getAttribute('href'),'#/stats');
+      await p.goto(base+'/app/#/settings/appearance');
       await p.locator('[data-k="playerFont"][data-v="serif"]').click();
       assert.equal(await p.evaluate(()=>document.documentElement.dataset.font),'serif');
       await p.evaluate(()=>Object.assign(__puro.state.settings,{autoLyrics:false,autoCovers:false,normalize:false}));
@@ -114,9 +143,9 @@ const server = http.createServer((req, res) => {
       await p.locator('#file-input').setInputFiles({name:'Singer - Radio.wav',mimeType:'audio/wav',buffer:sampleAudio()});
       await p.evaluate(()=>location.hash='#/library/songs');await p.locator('.row[data-track]').first().click();
       await p.waitForFunction(()=>!__puro.audio.paused);
-      await p.evaluate(()=>{__puro.audio.currentTime=8;location.hash='#/settings'});
+      await p.evaluate(()=>{__puro.audio.currentTime=8;location.hash='#/settings/account'});
       await p.locator('[data-action="connect-player"]').click();await p.locator('[data-op="host"]').click();
-      const q=await ctx.newPage();await q.goto(base+'/app/#/settings');await q.waitForFunction(()=>__puro.state.tracks.size===1);
+      const q=await ctx.newPage();await q.goto(base+'/app/#/settings/account');await q.waitForFunction(()=>__puro.state.tracks.size===1);
       await q.locator('[data-action="connect-player"]').click();
       await q.locator('[data-op="toggle"]').waitFor();
       await q.locator('.pc-panel input').evaluate(el=>{el.value='.37';el.dispatchEvent(new Event('change',{bubbles:true}))});
@@ -152,7 +181,7 @@ const server = http.createServer((req, res) => {
       await p.evaluate(()=>location.hash='#/profile');
       await p.locator('.profile-banner').waitFor();
       assert.equal(await p.locator('.profile-banner').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
-      await p.evaluate(()=>location.hash='#/settings');
+      await p.evaluate(()=>location.hash='#/settings/appearance');
       for(const name of ['aurora','midnight','sunset','ocean','sakura','amoled','classic']){
         await p.locator('[data-swatch="'+name+'"]').click();
         assert.equal(await p.evaluate(()=>document.documentElement.dataset.palette),name);
@@ -461,7 +490,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate(() => connection.disconnectDesktop());
         await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
         const ui = await ctx.newPage();
-        await ui.goto('https://purocielo.github.io/app/#/settings');
+        await ui.goto('https://purocielo.github.io/app/#/settings/lyrics');
         const connect = ui.locator('[data-action="connect-desktop"]');
         assert.match(await connect.textContent(), /Подключить/);
         await connect.click();
@@ -531,7 +560,7 @@ const server = http.createServer((req, res) => {
     });
     await check('economy mode removes expensive effects, persists and restores normal preferences', async ctx => {
       await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
-      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
+      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings/appearance');
       const button = p.locator('[data-k="ecoMode"]');
       await button.click();
       const check = () => p.evaluate(() => ({ eco: document.documentElement.classList.contains('eco-mode'),
@@ -544,6 +573,7 @@ const server = http.createServer((req, res) => {
       await p.locator('[data-k="ecoMode"]').waitFor({ state: 'visible' });
       assert((await check()).eco);
       await p.locator('[data-k="ecoMode"]').click(); result = await check(); assert(!result.eco); assert.notEqual(result.blur, 'none');
+      await p.goto(base+'/app/#/settings/storage');
       await p.locator('[data-action="storage-info"]').click();
       await p.waitForFunction(() => document.querySelector('.modal-body')?.textContent.includes('Кэш поиска текстов'));
     });
@@ -562,7 +592,7 @@ const server = http.createServer((req, res) => {
       await p.evaluate(() => location.hash = '#/library/songs');
       await p.locator('.row[data-track]').first().click(); await p.locator('#m-expand').click();
       await p.waitForFunction(() => spectrumDraws > 4 && __puro.audio.currentTime > 0);
-      await p.evaluate(() => location.hash = '#/settings');
+      await p.evaluate(() => location.hash = '#/settings/appearance');
       await p.waitForFunction(() => !!document.querySelector('[data-k="ecoMode"]'));
       await p.evaluate(() => document.querySelector('[data-k="ecoMode"]').click());
       await p.waitForTimeout(150);
@@ -578,7 +608,7 @@ const server = http.createServer((req, res) => {
         window.installs = 0;
         window.PuroDesktop = { checkUpdate: async () => ({ version: '1.17.0', notes: '<script>unsafe</script> Fixes' }), installUpdate: async () => { installs++; return { error: 'Проверка обновления не пройдена' }; } };
       });
-      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings');
+      const p = await ctx.newPage(); await p.goto(base + '/app/#/settings/app');
       await p.locator('[data-action="check-update"]').click();
       await p.getByRole('dialog').waitFor(); assert.equal(await p.evaluate(() => installs), 0);
       assert.equal(await p.locator('.modal-body script').count(), 0);
