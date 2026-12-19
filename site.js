@@ -1,6 +1,8 @@
 /* Только лендинг. Тема сайта хранится отдельно от настроек плеера. */
 (function () {
   var root = document.documentElement;
+  // Enable :active feedback in touch Safari without intercepting scrolling.
+  document.addEventListener('touchstart', function () {}, { passive: true });
   var systemTheme = matchMedia('(prefers-color-scheme: dark)');
   var themeButton = document.getElementById('theme-toggle');
   var chosenTheme = '';

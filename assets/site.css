@@ -256,3 +256,37 @@ html.language-reveal::view-transition-new(language-sweep) { animation: none; mix
 
 html.theme-collapse::view-transition-old(root) { z-index: 2; clip-path: var(--site-transition-from); }
 html.theme-collapse::view-transition-new(root) { z-index: 1; clip-path: none; }
+
+/* Press feedback shared by the download buttons and account controls. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button) {
+    -webkit-tap-highlight-color: transparent;
+    transition: scale .36s cubic-bezier(.19,1.65,.36,1), background-color .18s,
+                color .18s, transform .18s, opacity .18s;
+  }
+  :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button):not(:disabled):active {
+    scale: .955;
+    transition-duration: 75ms;
+    transition-timing-function: ease-out;
+  }
+  .icon-button:not(:disabled):active { scale: .87; }
+  @supports selector(:has(> button.on)) {
+    .lang, .tabs { position: relative; isolation: isolate; }
+    .lang button { flex: 1 0 0; }
+    :is(.lang, .tabs):has(> button.on)::before {
+      content: "";
+      position: absolute;
+      inset: 3px auto 3px 3px;
+      width: calc(50% - 3px);
+      border-radius: inherit;
+      background: var(--accent);
+      pointer-events: none;
+      z-index: -1;
+      transition: transform .32s cubic-bezier(.22,1.12,.36,1);
+    }
+    .tabs:has(> button.on)::before { inset: 4px auto 4px 4px; width: calc(50% - 6px); }
+    .lang:has(> button:last-child.on)::before { transform: translateX(100%); }
+    .tabs:has(> button:last-child.on)::before { transform: translateX(calc(100% + 4px)); }
+    .lang button.on, .tabs button.on { background: transparent; }
+  }
+}
