@@ -5,8 +5,8 @@
   var D = {
     'Новое в веб-плеере · Караоке и Puro Connect →': 'New in the web player · Karaoke and Puro Connect →',
     'Конфиденциальность': 'Privacy (RU)',
-    'Обновляете старый APK?': 'Updating an older APK?',
-    'Если Android сообщает о несовместимой подписи, сначала синхронизируйте нужные данные с аккаунтом. Только после этого переустанавливайте приложение. Локальная история прослушиваний не синхронизируется.': 'If Android reports an incompatible signature, sync the data you need with your account first. Only then reinstall the app. Local listening history is not synced.',
+    'Обновление с 1.22.0 и более ранних версий': 'Upgrading from 1.22.0 or earlier',
+    'У APK новая постоянная подпись. Перед разовой переустановкой сохраните резервную копию и музыку вне приложения. Проверьте синхронизацию. Локальная история и файлы приложения могут быть потеряны.': 'The APK now uses a permanent signing key. Before the one-time reinstall, save your backup and music outside the app. Check that sync has finished. Local history and app files may be lost.',
     'Windows · Android · браузер': 'Windows · Android · browser',
     'Слушайте музыку': 'Play music', 'из своих файлов.': 'from your own files.',
     'Плеер для ваших файлов. Тексты песен, обложки и плейлисты — на компьютере и телефоне.': 'A player for your files. Lyrics, artwork and playlists — on your computer and phone.',
