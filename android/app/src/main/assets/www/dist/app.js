@@ -231,6 +231,13 @@ function render({ keepScroll = false, restore = null } = {}) {
     view.innerHTML = html;
     const search = view.querySelector('#pref-query');
     if (search) {
+        const bar = view.querySelector('.pref-grid');
+        const selected = bar.querySelector('[aria-current]');
+        const centerTab = tab => {
+            if (tab)
+                bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+        };
+        centerTab(selected);
         const filter = () => {
             const normalize = value => value.toLowerCase().replaceAll('ё', 'е');
             const terms = normalize(search.value.trim()).split(/\s+/);
@@ -239,9 +246,16 @@ function render({ keepScroll = false, restore = null } = {}) {
                 const text = normalize(card.textContent + ' ' + card.dataset.pref);
                 card.hidden = !terms.every(term => text.includes(term));
             }
-            view.querySelector('.pref-empty').hidden = !!view.querySelector('[data-pref]:not([hidden])');
+            const first = bar.querySelector('[data-pref]:not([hidden])');
+            view.querySelector('.pref-empty').hidden = !!first;
+            view.querySelector('.pref-body').hidden = selected.hidden;
+            centerTab(selected.hidden ? first : selected);
         };
         search.addEventListener('input', filter);
+        search.addEventListener('keydown', e => {
+            if (e.key === 'Enter')
+                bar.querySelector('[data-pref]:not([hidden])')?.click();
+        });
         if (previousSearch) {
             search.value = previousSearch.value;
             if (restoreSearchFocus)
@@ -2489,7 +2503,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.22.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.23.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -6059,7 +6073,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.22.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.0/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -6961,7 +6975,7 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.22.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -14642,28 +14656,26 @@ function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.22.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.23.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
       </div>`
         }
     ];
-    const currentGroup = groups.find(g => g.id === section);
+    const currentGroup = groups.find(g => g.id === section) || groups[0];
     const title = en ? 'Settings' : 'Настройки';
-    if (currentGroup)
-        return `<div class="settings-page">
-      <a class="pref-back" href="#/settings">${(0, icons_js_1.icon)('chev-left')}${en ? 'All settings' : 'Все настройки'}</a>
-      <header class="page-head"><h1>${currentGroup.title}</h1></header>
-      ${currentGroup.body()}</div>`;
+    const labels = en ? ['Appearance', 'Audio', 'Lyrics', 'Home', 'Account', 'Library', 'Files', 'App'] :
+        ['Внешний вид', 'Звук', 'Тексты', 'Главная', 'Аккаунт', 'Медиатека', 'Файлы', 'Приложение'];
     const search = en ? 'Search settings' : 'Поиск по настройкам';
     return `<div class="settings-page">
       <header class="page-head"><h1>${title}</h1></header>
       <label class="pref-search">${(0, icons_js_1.icon)('search')}<input id="pref-query" type="search" autocomplete="off" placeholder="${search}" aria-label="${search}"></label>
-      <nav class="pref-grid" aria-label="${title}">${groups.map(g => `
-        <a href="#/settings/${g.id}" data-pref="${g.keywords}">
-          <span>${(0, icons_js_1.icon)(g.icon)}</span><div><strong>${g.title}</strong><small>${g.hint}</small></div>${(0, icons_js_1.icon)('chev-right')}
+      <nav class="pref-grid" aria-label="${title}">${groups.map((g, i) => `
+        <a href="#/settings/${g.id}" data-pref="${g.keywords} ${g.title} ${g.hint}" title="${g.hint}" aria-label="${g.title}" ${g === currentGroup ? 'aria-current="page"' : ''}>
+          ${(0, icons_js_1.icon)(g.icon)}<span>${labels[i]}</span>
         </a>`).join('')}</nav>
       <p class="pref-empty" role="status" hidden>${en ? 'No matching sections' : 'Разделы не найдены'}</p>
+      <section class="pref-body"><h2 class="sg-title">${currentGroup.title}</h2>${currentGroup.body()}</section>
     </div>`;
 }
 // ---------- Дубликаты ----------

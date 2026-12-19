@@ -52,10 +52,5 @@ for (const ic of fs.readdirSync(path.join(WWW, 'icons'))) {
   fs.copyFileSync(path.join(WWW, 'icons', ic), path.join(APP, 'icons', ic));
 }
 
-// 4) версия на лендинге (<span data-version>…</span>)
-const lp = path.join(ROOT, 'index.html');
-if (fs.existsSync(lp)) {
-  const land = rd(lp), next = land.replace(/(<span data-version>)[^<]*(<\/span>)/g, `$1версия ${VERSION}$2`).replace(/(<span data-v>)[^<]*(<\/span>)/g, `$1${VERSION}$2`);
-  if (next !== land) wr(lp, next);
-}
+// Версии на странице скачивания обновляются после проверки опубликованных файлов.
 console.log(`Puro Cielo ${VERSION}: dist/app.js ${(out.length / 1024).toFixed(0)} KB, app/index.html ${(single.length / 1024).toFixed(0)} KB`);

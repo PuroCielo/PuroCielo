@@ -1135,37 +1135,33 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 @media(max-width:550px){.news-link{display:grid;grid-template-columns:1fr auto;gap:4px}.news-link b{grid-column:2;grid-row:1/3}}
 
 /* Settings directory */
-.pref-search,.pref-grid a,.pref-back {display:flex;align-items:center;gap:14px}
+.pref-search,.pref-grid a {display:flex;align-items:center;gap:14px}
 .pref-search {border-radius:16px;background:var(--hover);padding:0 16px;color:var(--text-2);border:1px solid var(--line);margin-bottom:20px}
 .pref-search:focus-within,.pref-grid a:focus-visible {outline:2px solid var(--accent)}
 .pref-search input {width:100%;min-width:0;height:48px;color:var(--text);font:inherit;font-size:16px;background:transparent;border:none;outline:none}
 .pref-search input::placeholder {color:var(--text-2)}
-.pref-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
-.pref-grid a {background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;color:var(--text);text-decoration:none}
-.pref-grid a:hover {background:var(--card-2);border-color:var(--accent)}
-.pref-grid a[hidden],.pref-empty[hidden] {display:none}
-.pref-grid span {display:grid;place-items:center;flex:none;width:44px;height:44px;background:var(--accent-soft);color:var(--accent-fg);border-radius:14px}
-.pref-grid strong {display:block;font-size:17px;letter-spacing:-.02em}
-.pref-grid small {display:block;color:var(--text-2);margin-top:5px;font-size:14px;line-height:1.35}
-.pref-grid a>svg {margin-left:auto;color:var(--text-2);width:18px;flex:none}
-.pref-back {width:fit-content;gap:5px;min-height:44px;margin-bottom:8px;color:var(--accent-fg);font-weight:600}
+.pref-grid {display:flex;position:relative;overflow-x:auto;overscroll-behavior-x:contain;gap:4px;padding:5px;border-radius:20px;background:var(--hover);border:1px solid var(--line);scrollbar-width:thin;scrollbar-color:var(--track) transparent}
+.pref-grid a {display:flex;flex:1 0 auto;min-width:76px;padding:12px 9px;gap:7px;flex-direction:column;justify-content:center;text-decoration:none;border-radius:15px;color:var(--text-2);font-size:13px;font-weight:600;white-space:nowrap}
+.pref-grid a:focus-visible {outline-offset:-3px}
+.pref-grid a:hover {background:var(--hover);color:var(--text)}
+.pref-grid a[aria-current] {background:var(--accent);color:var(--accent-ink)}
+.pref-grid a[hidden],.pref-empty[hidden],.pref-body[hidden] {display:none}
+.pref-grid a svg {height:21px;width:21px}
+.pref-body>.sg-title:first-child {margin:24px 0 14px}
 .pref-empty {text-align:center;color:var(--text-2);padding:24px}
 @media(max-width:600px){
-  .pref-grid {gap:8px}
-  .pref-grid a {padding:14px 12px;gap:10px;border-radius:16px}
-  .pref-grid strong {font-size:16px}
-  .pref-grid small {font-size:13px;margin-top:3px}
-  .pref-grid span {width:38px;height:38px;border-radius:12px}
+  .pref-grid a {min-width:68px;font-size:12px;padding:10px 8px}
   .pref-search {margin-bottom:12px}
+  .pref-body>.sg-title:first-child {margin-top:18px}
 }
 
 /* Press feedback uses scale independently of positioning and hover transforms. */
 .settings-page .seg {position:relative}
 @media (prefers-reduced-motion:no-preference) {
-  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link) {
+  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.palette-grid button,.news-link) {
     transition:scale .44s cubic-bezier(.18,1.95,.32,1), background-color .2s, color .2s, box-shadow .22s, opacity .18s, transform .2s var(--ease);
   }
-  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link):not(:disabled):active {
+  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.palette-grid button,.news-link):not(:disabled):active {
     scale:.935;transition-duration:75ms;transition-timing-function:ease-out;
   }
   :root:not(.no-anim) :is(.icon-btn,.play-btn):not(:disabled):active {scale:.84}

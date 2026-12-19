@@ -117,6 +117,12 @@ function render({ keepScroll = false, restore = null } = {}) {
     view.innerHTML = html;
     const search = view.querySelector('#pref-query');
     if (search) {
+        const bar=view.querySelector('.pref-grid');
+        const selected=bar.querySelector('[aria-current]');
+        const centerTab = tab => {
+            if(tab) bar.scrollLeft=tab.offsetLeft-(bar.clientWidth-tab.offsetWidth)/2;
+        };
+        centerTab(selected);
         const filter = () => {
             const normalize = value => value.toLowerCase().replaceAll('ё','е');
             const terms = normalize(search.value.trim()).split(/\s+/);
@@ -125,9 +131,15 @@ function render({ keepScroll = false, restore = null } = {}) {
                 const text = normalize(card.textContent + ' ' + card.dataset.pref);
                 card.hidden = !terms.every(term => text.includes(term));
             }
-            view.querySelector('.pref-empty').hidden = !!view.querySelector('[data-pref]:not([hidden])');
+            const first=bar.querySelector('[data-pref]:not([hidden])');
+            view.querySelector('.pref-empty').hidden=!!first;
+            view.querySelector('.pref-body').hidden=selected.hidden;
+            centerTab(selected.hidden?first:selected);
         };
         search.addEventListener('input', filter);
+        search.addEventListener('keydown', e => {
+            if(e.key==='Enter') bar.querySelector('[data-pref]:not([hidden])')?.click();
+        });
         if (previousSearch) {
             search.value = previousSearch.value;
             if (restoreSearchFocus) search.focus({preventScroll:true});

@@ -703,21 +703,20 @@ export function settingsView(section) {
       </div>`
         }
     ];
-    const currentGroup=groups.find(g=>g.id===section);
+    const currentGroup=groups.find(g=>g.id===section) || groups[0];
     const title=en?'Settings':'Настройки';
-    if(currentGroup) return `<div class="settings-page">
-      <a class="pref-back" href="#/settings">${icon('chev-left')}${en?'All settings':'Все настройки'}</a>
-      <header class="page-head"><h1>${currentGroup.title}</h1></header>
-      ${currentGroup.body()}</div>`;
+    const labels=en?['Appearance','Audio','Lyrics','Home','Account','Library','Files','App']:
+        ['Внешний вид','Звук','Тексты','Главная','Аккаунт','Медиатека','Файлы','Приложение'];
     const search=en?'Search settings':'Поиск по настройкам';
     return `<div class="settings-page">
       <header class="page-head"><h1>${title}</h1></header>
       <label class="pref-search">${icon('search')}<input id="pref-query" type="search" autocomplete="off" placeholder="${search}" aria-label="${search}"></label>
-      <nav class="pref-grid" aria-label="${title}">${groups.map(g=>`
-        <a href="#/settings/${g.id}" data-pref="${g.keywords}">
-          <span>${icon(g.icon)}</span><div><strong>${g.title}</strong><small>${g.hint}</small></div>${icon('chev-right')}
+      <nav class="pref-grid" aria-label="${title}">${groups.map((g,i)=>`
+        <a href="#/settings/${g.id}" data-pref="${g.keywords} ${g.title} ${g.hint}" title="${g.hint}" aria-label="${g.title}" ${g===currentGroup?'aria-current="page"':''}>
+          ${icon(g.icon)}<span>${labels[i]}</span>
         </a>`).join('')}</nav>
       <p class="pref-empty" role="status" hidden>${en?'No matching sections':'Разделы не найдены'}</p>
+      <section class="pref-body"><h2 class="sg-title">${currentGroup.title}</h2>${currentGroup.body()}</section>
     </div>`;
 }
 }

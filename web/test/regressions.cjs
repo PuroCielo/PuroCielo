@@ -108,7 +108,9 @@ const server = http.createServer((req, res) => {
         }
         assert.equal(await p.evaluate(()=>location.hash),hash);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),hash);
-        await p.locator('.pref-back').click();
+        assert.equal(await p.locator('.pref-grid [aria-current]').getAttribute('href'),hash);
+        assert.equal(await p.locator('.pref-grid').evaluate(el=>new Set([...el.children].map(c=>c.offsetTop)).size),1);
+        await p.evaluate(()=>location.hash='#/settings');
         await search.waitFor();
       }
     });
