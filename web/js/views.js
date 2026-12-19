@@ -697,7 +697,7 @@ export function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${icon('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия __APP_VERSION__. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия __APP_VERSION__. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия __APP_VERSION__. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${icon('refresh')}Сбросить</button>`)}
       </div>`

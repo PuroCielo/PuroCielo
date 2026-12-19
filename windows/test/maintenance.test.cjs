@@ -38,3 +38,36 @@ test('installer download verifies SHA256 and size, and rejects foreign URLs befo
  assert(!((await fs.readdir(path.join(root,'updates'))).some(f=>f.endsWith('.partial'))));
  await assert.rejects(downloadUpdate({...release,asset:{...release.asset,browser_download_url:'https://other.test/setup.exe'}},root),/подлинность/);
 });
+test('verified update is reused, launched in update mode, and rejected after tampering', async t => {
+  const { installUpdate, cleanInstalledUpdates } = require('../maintenance.cjs');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'puro-staged-'));
+  const original = global.fetch;
+  t.after(async () => { global.fetch = original; await fs.rm(root,{recursive:true,force:true}); });
+  const bytes = Buffer.from('mock setup');
+  const release = {version:'1.24.0',asset:{
+    browser_download_url:'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.24.0/PuroCielo-Setup.exe',
+    size:bytes.length,digest:'sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')
+  }};
+  global.fetch = async () => new Response(bytes);
+  const target = await downloadUpdate(release,root);
+  global.fetch = async () => { throw Error('duplicate download'); };
+  await cleanInstalledUpdates(root,'1.23.1');
+  assert.equal(await downloadUpdate(release,root),target);
+  let starts=0;
+  const launch = (file,args,opts) => {
+    starts++;
+    assert.equal(file,target);
+    assert.deepEqual(args,['/S','--updated','--force-run']);
+    assert.equal(opts.detached,true);
+    const child = new (require('node:events').EventEmitter)();
+    child.unref=()=>{};
+    process.nextTick(()=>child.emit('spawn'));
+    return child;
+  };
+  await installUpdate(release,root,launch);
+  await fs.writeFile(target,Buffer.alloc(bytes.length));
+  await assert.rejects(installUpdate(release,root,launch),/проверку/);
+  assert.equal(starts,1);
+  await cleanInstalledUpdates(root,'1.24.0');
+  await assert.rejects(fs.stat(target),{code:'ENOENT'});
+});

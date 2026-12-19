@@ -667,6 +667,21 @@ const server = http.createServer((req, res) => {
       assert.equal(after.draws, before.draws); assert(after.t > before.t);
       console.log('Spectrum draws in economy mode over 500ms:', after.draws - before.draws);
     });
+    await check('Windows update automatically offers a verified restart and respects Later', async ctx=>{
+      await ctx.addInitScript(()=>{
+        window.installs=0;
+        window.PuroDesktop={checkUpdate:async()=>({version:'1.24.0',notes:'Release',ready:true}),
+          installUpdate:async()=>{window.installs++;return {ok:true}}};
+      });
+      const p=await ctx.newPage();
+      await p.goto(base+'/app/#/settings/app');
+      await p.getByRole('button',{name:'Позже',exact:true}).click({timeout:22000});
+      await p.getByRole('dialog').waitFor({state:'detached'});
+      assert.equal(await p.evaluate(()=>installs),0);
+      await p.locator('[data-action="check-update"]').click();
+      await p.getByRole('button',{name:'Обновить и перезапустить'}).click();
+      assert.equal(await p.evaluate(()=>installs),1);
+    });
     await check('Windows update requires an install click and exposes a retry after failure', async ctx => {
       await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
       await ctx.addInitScript(() => {

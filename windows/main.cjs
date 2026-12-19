@@ -33,18 +33,24 @@ ipcMain.handle('clear-cache', (event, category) => trustedAlignment(event) ? saf
   await maintenance.clearCache(app.getPath('userData'), category); return { ok: true };
 })) : { error: 'Недоступно' });
 ipcMain.handle('check-update', event => trustedAlignment(event) ? safeResult(async () => {
-  latestUpdate = await maintenance.checkUpdate(app.getVersion());
-  return latestUpdate ? { version: latestUpdate.version, notes: latestUpdate.notes } : { current: true };
+  if (updating) throw new Error('Обновление уже загружается');
+  updating = true;
+  try {
+    const release = await maintenance.checkUpdate(app.getVersion());
+    if (!release) { latestUpdate = null; return { current:true }; }
+    await maintenance.downloadUpdate(release, app.getPath('userData'));
+    latestUpdate = release;
+    return { ready:true, version:release.version, notes:release.notes };
+  } finally { updating = false; }
 }) : { error: 'Недоступно' });
 ipcMain.handle('install-update', event => trustedAlignment(event) ? safeResult(() => whileIdle(async () => {
   if (updating || !latestUpdate) throw new Error('Сначала проверьте обновления');
   updating = true;
   try {
-    const installer = await maintenance.downloadUpdate(latestUpdate, app.getPath('userData'));
-    const error = await shell.openPath(installer);
-    if (error) throw new Error(error);
-    setTimeout(() => app.quit(), 1000); return { ok: true };
-  } finally { updating = false; }
+    await maintenance.installUpdate(latestUpdate, app.getPath('userData'));
+    setImmediate(() => app.quit());
+    return { ok:true };
+  } catch (error) { updating = false; throw error; }
 })) : { error: 'Недоступно' });
 ipcMain.handle('cancel-alignment', event => { if (trustedAlignment(event)) cancelAlignment(); });
 app.on('before-quit', () => { bridge?.close(); cancelAlignment(); });
@@ -78,6 +84,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
+    void maintenance.cleanInstalledUpdates(app.getPath('userData'), app.getVersion());
     create();
     bridge = startBridge({ run: (refine, payload, signal, onProgress) => runAlignment(refine, payload, { ...alignmentOptions(), signal, onProgress }) });
     bridge.ready.catch(error => console.warn('Browser connection unavailable:', error.message));

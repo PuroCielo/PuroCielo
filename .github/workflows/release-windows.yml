@@ -50,10 +50,10 @@ jobs:
           npm run build --prefix windows
       - name: Test the packaged Windows application
         run: npm run smoke --prefix windows
-      - name: Read shared version
+      - name: Read packaged version
         shell: pwsh
         run: |
-          $version = node -p "require('./web/package.json').version"
+          $version = node -p "require('./windows/package.json').version"
           "VERSION=$version" >> $env:GITHUB_ENV
       - uses: softprops/action-gh-release@v2
         with:

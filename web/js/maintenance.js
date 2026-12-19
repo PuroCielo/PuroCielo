@@ -37,7 +37,8 @@ const updateAPI = () => window.PuroDesktop?.checkUpdate ? window.PuroDesktop : w
 let checking = false;
 export async function checkAppUpdate(silent = false) {
     const api = updateAPI();
-    if (!api || checking) return;
+    if (!api) return;
+    if (checking) { if (!silent) toast('Идёт проверка или загрузка обновления…','info'); return; }
     checking = true;
     try {
         if (!silent) toast('Проверяю обновления…', 'info');
@@ -46,11 +47,13 @@ export async function checkAppUpdate(silent = false) {
         if (result.current) { if (!silent) toast('Установлена последняя версия', 'info'); return; }
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version) return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        openModal({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: __APP_VERSION__. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${esc(result.notes)}</p>`, actions: [
+        const ready = !!result.ready && !!window.PuroDesktop;
+        const message = ready ? 'Обновление скачано и проверено. Плеер перезапустится, музыка и настройки сохранятся.' : 'После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.';
+        openModal({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: __APP_VERSION__. ${message}</p><p style="white-space:pre-wrap">${esc(result.notes)}</p>`, actions: [
             { label: 'Позже' },
-            { label: 'Скачать и установить', primary: true, keep: true, onClick: async modal => {
+            { label: ready ? 'Обновить и перезапустить' : 'Скачать и установить', primary: true, keep: true, onClick: async modal => {
                 const button = modal.el.querySelector('[data-act="1"]'); if (button.disabled) return;
-                button.disabled = true; button.textContent = 'Скачивание и проверка…';
+                button.disabled = true; button.textContent = ready ? 'Перезапускаю…' : 'Скачивание и проверка…';
                 try { const reply = await api.installUpdate(); if (reply.error) throw new Error(reply.error); modal.close(); }
                 catch (error) { button.disabled = false; button.textContent = 'Повторить'; toast(error.message, 'warn', 8000); }
             } },

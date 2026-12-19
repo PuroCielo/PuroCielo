@@ -41,15 +41,30 @@ async function checkUpdate(current) {
   if (!Array.isArray(releases)) throw new Error('Некорректный ответ сервера обновлений');
   return selectRelease(releases, current);
 }
-async function downloadUpdate(release, userData) {
+function updatePath(release, userData) {
   const { asset, version } = release;
   const expected = `https://github.com/PuroCielo/PuroCielo/releases/download/windows-${version}/PuroCielo-Setup.exe`;
   if (!versionParts(version) || asset.browser_download_url !== expected || !/^sha256:[a-f0-9]{64}$/.test(asset.digest || '') || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 1024 ** 3) throw new Error('Не удалось проверить подлинность файла обновления');
-  const directory = path.join(userData, 'updates'); await fs.mkdir(directory, { recursive: true });
-  const target = path.join(directory, `PuroCielo-${version}-Setup.exe`), partial = target + '.partial';
+  return path.join(userData, 'updates', 'PuroCielo-'+version+'-Setup.exe');
+}
+async function verifiedInstaller(release, userData) {
+  const target = updatePath(release, userData);
+  const info = await fs.lstat(target).catch(e => { if (e.code !== 'ENOENT') throw e; });
+  if (!info?.isFile() || info.size !== release.asset.size) return null;
+  const hash = createHash('sha256');
+  for await (const chunk of require('node:fs').createReadStream(target)) hash.update(chunk);
+  return 'sha256:'+hash.digest('hex') === release.asset.digest ? target : null;
+}
+async function downloadUpdate(release, userData) {
+  const { asset } = release;
+  const expected = asset.browser_download_url;
+  const target = updatePath(release, userData), partial = target+'.partial';
+  await fs.mkdir(path.dirname(target), { recursive:true });
+  if (await verifiedInstaller(release, userData)) return target;
+  await fs.rm(partial, { force:true });
   const response = await fetch(expected, { signal: AbortSignal.timeout(20 * 60 * 1000) });
   if (!response.ok || !response.body) throw new Error('Не удалось скачать обновление');
-  const file = await fs.open(partial, 'w'); const hash = createHash('sha256'); let size = 0;
+  const file = await fs.open(partial, 'wx'); const hash = createHash('sha256'); let size = 0;
   try {
     for await (const chunk of response.body) {
       size += chunk.length; if (size > asset.size) throw new Error('Неверный размер обновления');
@@ -59,4 +74,22 @@ async function downloadUpdate(release, userData) {
   } catch (error) { await file.close(); await fs.rm(partial, { force: true }); throw error; }
   await file.close(); await fs.rename(partial, target); return target;
 }
-module.exports = { diskSize, storageInfo, clearCache, newer, selectRelease, checkUpdate, downloadUpdate };
+async function installUpdate(release, userData, spawn = require('node:child_process').spawn) {
+  const file = await verifiedInstaller(release, userData);
+  if (!file) throw new Error('Обновление не прошло проверку. Проверьте обновления ещё раз.');
+  await new Promise((resolve, reject) => {
+    const child = spawn(file, ['/S', '--updated', '--force-run'], {
+      detached:true, stdio:'ignore', windowsHide:true, cwd:path.dirname(file)
+    });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}
+async function cleanInstalledUpdates(userData, current) {
+  const dir = path.join(userData, 'updates');
+  for (const name of await fs.readdir(dir).catch(()=>[])) {
+    const match = /^PuroCielo-(\d+\.\d+\.\d+)-Setup\.exe(?:\.partial)?$/.exec(name);
+    if (match && !newer(match[1], current)) await fs.unlink(path.join(dir,name)).catch(()=>{});
+  }
+}
+module.exports = { installUpdate, cleanInstalledUpdates, diskSize, storageInfo, clearCache, newer, selectRelease, checkUpdate, downloadUpdate };

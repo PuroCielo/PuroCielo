@@ -2953,6 +2953,13 @@ window.__puro = { state: state_js_1.state, P: player_js_2.P, audio: player_js_2.
 if (window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) {
     let lastUpdateCheck = Date.now();
     setTimeout(() => (0, maintenance_js_1.checkAppUpdate)(true), 12000);
+    if (window.PuroDesktop)
+        window.addEventListener('online', () => {
+            if (Date.now() - lastUpdateCheck < 60000)
+                return;
+            lastUpdateCheck = Date.now();
+            (0, maintenance_js_1.checkAppUpdate)(true);
+        });
     setInterval(() => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) {
         lastUpdateCheck = Date.now();
         (0, maintenance_js_1.checkAppUpdate)(true);
@@ -8307,8 +8314,13 @@ const updateAPI = () => window.PuroDesktop?.checkUpdate ? window.PuroDesktop : w
 let checking = false;
 async function checkAppUpdate(silent = false) {
     const api = updateAPI();
-    if (!api || checking)
+    if (!api)
         return;
+    if (checking) {
+        if (!silent)
+            (0, ui_js_1.toast)('Идёт проверка или загрузка обновления…', 'info');
+        return;
+    }
     checking = true;
     try {
         if (!silent)
@@ -8324,14 +8336,16 @@ async function checkAppUpdate(silent = false) {
         if (silent && sessionStorage.getItem('puro-update-notice') === result.version)
             return;
         sessionStorage.setItem('puro-update-notice', result.version);
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.0. Профиль и музыка сохранятся. После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        const ready = !!result.ready && !!window.PuroDesktop;
+        const message = ready ? 'Обновление скачано и проверено. Плеер перезапустится, музыка и настройки сохранятся.' : 'После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.';
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.0. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
-                { label: 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
+                { label: ready ? 'Обновить и перезапустить' : 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
                         if (button.disabled)
                             return;
                         button.disabled = true;
-                        button.textContent = 'Скачивание и проверка…';
+                        button.textContent = ready ? 'Перезапускаю…' : 'Скачивание и проверка…';
                         try {
                             const reply = await api.installUpdate();
                             if (reply.error)
@@ -16005,7 +16019,7 @@ function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', 'Версия 1.23.0. Проверка при запуске; установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.0. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.0. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
       </div>`

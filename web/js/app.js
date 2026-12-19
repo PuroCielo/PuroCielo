@@ -1353,6 +1353,11 @@ on('alignment-connection', () => render({ keepScroll: true }));
 if (window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) {
     let lastUpdateCheck = Date.now();
     setTimeout(() => checkAppUpdate(true), 12000);
+    if (window.PuroDesktop) window.addEventListener('online', () => {
+        if (Date.now() - lastUpdateCheck < 60000) return;
+        lastUpdateCheck = Date.now();
+        checkAppUpdate(true);
+    });
     setInterval(() => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) { lastUpdateCheck = Date.now(); checkAppUpdate(true); } }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastUpdateCheck >= 6 * 3600000) { lastUpdateCheck = Date.now(); checkAppUpdate(true); } });
 }

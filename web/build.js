@@ -14,7 +14,7 @@ for (const p of ['typescript', path.join(__dirname, 'node_modules/typescript'), 
 if (!ts) { console.error('Нужен TypeScript: npm i -g typescript'); process.exit(1); }
 const ROOT = path.join(__dirname, '..'), WWW = path.join(ROOT, 'android/app/src/main/assets/www'), APP = path.join(ROOT, 'app');
 const rd = p => fs.readFileSync(p, 'utf8'), wr = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
-const VERSION = JSON.parse(rd(path.join(__dirname, 'package.json'))).version;
+const VERSION = process.env.PURO_WINDOWS_VERSION || JSON.parse(rd(path.join(__dirname, 'package.json'))).version;
 
 // 1) модули → один скрипт
 const dir = path.join(__dirname, 'js');
