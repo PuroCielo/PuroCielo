@@ -3,6 +3,7 @@
 (function () {
   var KEY = 'puro.site.lang';
   var D = {
+    'Установите поверх старой версии. Следующие обновления плеер скачает сам. Для установки нажмите «Обновить и перезапустить».': 'Install over your existing version. Future updates download automatically. Choose “Update and restart” to install.',
     'Новое в веб-плеере · Караоке и Puro Connect →': 'New in the web player · Karaoke and Puro Connect →',
     'Конфиденциальность': 'Privacy (RU)',
     'Обновление с 1.22.0 и более ранних версий': 'Upgrading from 1.22.0 or earlier',
