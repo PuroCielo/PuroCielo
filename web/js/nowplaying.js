@@ -14,7 +14,7 @@ import { $, clamp, esc, fmtTime } from './util.js';
 import { albumLink, artistLinks, artistsOf, cov } from './views.js';
 import { trackMenu } from './actions.js';
 import { canMiniWindow, toggleMiniWindow } from './miniwin.js';
-import { revealElement } from './motion.js';
+import { revealElement, motionEnabled } from './motion.js';
 
 const mini = $('#mini'), np = $('#np'), lyBox = $('#np-lyrics'), qBox = $('#np-queue');
 const miniSeek = $('#mini-seek'), npSeek = $('#np-seek'), miniVol = $('#mini-vol'), npVol = $('#np-vol');
@@ -205,7 +205,7 @@ function renderLyrics(t) {
         return;
     }
     lines = ly.lines;
-    lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p><button class="btn btn-soft sm" data-ly="timing">Настроить синхронизацию</button>${ly.sourceDuration && Math.abs(ly.sourceDuration - t.duration) > 1 && (!t._timing || t._timing.scale === 1 && !t._timing.off) ? '<p class="hint">Длительность записи отличается от версии текста. Если строки отстают, настройте синхронизацию.</p>' : ''}${canAlignLocally() ? (localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
+    lyBox.innerHTML = `<p data-alignment-progress role="status">${esc(alignmentProgress(t))}</p>${ly.sourceDuration && Math.abs(ly.sourceDuration - t.duration) > 1 && (!t._timing || t._timing.scale === 1 && !t._timing.off) ? '<p class="hint">Длительность записи отличается от версии текста. Если строки отстают, откройте «⋯ → Настроить синхронизацию».</p>' : ''}${canAlignLocally() ? (localAlignmentBusy() ? '<button class="btn btn-soft sm" data-ly="cancel-align">Отменить обработку</button>' : '<button class="btn btn-soft sm" data-ly="refine">Проверить и уточнить</button>') : ''}<div class="ly-pad"></div>${lines.map((l, i) => l.text
         ? `<p class="ly" data-i="${i}">${esc(l.text).trim().split(/\s+/).map(w => `<span class="w">${w}</span>`).join(' ')}${trLine(i)}</p>`
         : `<p class="ly gap" data-i="${i}"><span class="dots"><i></i><i></i><i></i></span></p>`).join('')}<div class="ly-pad"></div>`;
     lyEls = [...lyBox.querySelectorAll('.ly')];
@@ -254,12 +254,10 @@ function updateLyrics(t, force) {
             el.classList.toggle('past', i < idx);
             el.classList.toggle('wordsync', !!(lines[i].words && lines[i].words.length === lines[i].text.trim().split(/\s+/).length && lines[i].words.every((w,j,list)=> Number.isFinite(w.t) && w.t>=0 && (!j||w.t>list[j-1].t) && (w.b==null||w.b>w.t)) && (lines[i].conf==null || lines[i].conf>=0.5)));
             el.dataset.d = Math.min(Math.abs(i - idx), 5);
-            if (i !== idx)
-                el.querySelectorAll('.w').forEach(w => w.style.removeProperty('--wp'));
         });
         const el = lyEls[idx];
         if (el && npOpen && Date.now() > userScrollUntil)
-            lyBox.scrollTo({ top: el.offsetTop - lyBox.clientHeight * 0.5 + el.offsetHeight / 2, behavior: force ? 'auto' : 'smooth' });
+            lyBox.scrollTo({ top: el.offsetTop - lyBox.clientHeight * 0.5 + el.offsetHeight / 2, behavior: force || !motionEnabled() ? 'instant' : 'smooth' });
     }
     const el = lyEls[idx];
     if (!el || el.classList.contains('gap') || !el.classList.contains('wordsync'))
@@ -279,7 +277,6 @@ function updateLyrics(t, force) {
 }
 ['wheel', 'touchmove'].forEach(ev => lyBox.addEventListener(ev, () => { userScrollUntil = Date.now() + 3500; }, { passive: true }));
 lyBox.addEventListener('click', e => {
-    if (e.target.closest('[data-ly="timing"]')) return openLyricsTiming(current());
     if (e.target.closest('[data-ly="edit"]')) {
         editLyrics();
         return;
@@ -616,6 +613,8 @@ export function initPlayerUI() {
             {icon:'queue',label:'Добавить похожие песни',onClick:()=>similar(t)},
             {icon:'vol-high',label:'Puro Connect',onClick:openConnect},
             {icon:'vol-high',label:'Звуковые профили',onClick:()=>showAudioProfiles()}, { icon: 'queue', label: qOpen ? 'Скрыть очередь' : 'Очередь', onClick: () => setPane(qOpen ? (isDesktop() && lyricsOn() ? 'lyrics' : 'player') : 'queue') }];
+        if (t.lyrics?.lines?.some(line => line.text))
+            extra.push({ icon: "speed", label: "Настроить синхронизацию", onClick: () => openLyricsTiming(t) });
         if (canTranslate(t.lyrics))
             extra.push({ icon: 'translate', label: state.settings.lyTranslate ? 'Скрыть перевод' : 'Перевод текста', onClick: () => {
                     state.settings.lyTranslate = !state.settings.lyTranslate;

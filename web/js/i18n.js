@@ -4,6 +4,7 @@ let lang = 'ru';
 export const getLang = () => lang;
 export const isEn = () => lang === 'en';
 const D = {
+    'Настроить синхронизацию': 'Adjust lyrics timing',
     'Настроить главную': 'Customize home',
     'Палитра': 'Palette', 'Рамка аватара': 'Avatar frame', 'Сияние': 'Glow', 'Кольцо': 'Ring',
     'Поделиться итогами': 'Share highlights', 'Итоги скопированы': 'Highlights copied', 'Не удалось поделиться': 'Could not share',

@@ -1163,12 +1163,12 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .settings-page .seg {position:relative}
 @media (prefers-reduced-motion:no-preference) {
   :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link) {
-    transition:scale .36s cubic-bezier(.19,1.65,.36,1), background-color .2s, color .2s, box-shadow .22s, opacity .18s, transform .2s var(--ease);
+    transition:scale .44s cubic-bezier(.18,1.95,.32,1), background-color .2s, color .2s, box-shadow .22s, opacity .18s, transform .2s var(--ease);
   }
   :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link):not(:disabled):active {
-    scale:.955;transition-duration:75ms;transition-timing-function:ease-out;
+    scale:.935;transition-duration:75ms;transition-timing-function:ease-out;
   }
-  :root:not(.no-anim) :is(.icon-btn,.play-btn):not(:disabled):active {scale:.87}
+  :root:not(.no-anim) :is(.icon-btn,.play-btn):not(:disabled):active {scale:.84}
   :root:not(.no-anim) :is(.pref-grid a,.news-link):active {scale:.98;background-color:var(--accent-soft)}
   :root:not(.no-anim) .switch i {border-radius:24px;transition:width .22s,transform .32s var(--motion-soft),background .25s}
   :root:not(.no-anim) .switch:active i {width:29px;transition-duration:95ms}
@@ -1180,7 +1180,7 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
   :root:not(.no-anim) .sliding-choice::before {
     content:"";position:absolute;inset:0;background:var(--accent);border-radius:inherit;
     pointer-events:none;z-index:-1;transform-origin:left center;
-    animation:choice-glide .32s cubic-bezier(.22,1.12,.36,1) both;
+    animation:choice-glide .32s cubic-bezier(.22,1.22,.36,1) both;
   }
 }
 @keyframes choice-glide {
@@ -1190,4 +1190,34 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 @keyframes choice-ink {
   from {color:var(--text)}
   55%,to {color:var(--accent-ink)}
+}
+
+/* Keep word boxes stable across lines. Only timestamped words get a lift. */
+@media (prefers-reduced-motion:no-preference) {
+  :root:not(.no-anim) .ly.active:not(.gap) {
+    animation:lyricRise .48s cubic-bezier(.22,1.34,.4,1) both;
+  }
+  :root:not(.no-anim) .ly.wordsync .w {
+    display:inline-block;max-width:100%;overflow-wrap:anywhere;transform-origin:center 75%;
+    transition:transform .26s ease-out,color .18s ease,text-shadow .32s ease;
+  }
+  :root:not(.no-anim) .ly.active.wordsync .w.cur {
+    animation:wordLift .32s cubic-bezier(.2,1.6,.38,1) both;
+    transform:translateY(-.075em) scale(1.045);
+  }
+  :root:not(.no-anim) .ly.active.wordsync .w.cur.held {
+    animation:wordLift .42s cubic-bezier(.2,1.6,.38,1) both,heldGlow .96s ease-in-out infinite alternate;
+  }
+  :root:not(.no-anim) body:not(.is-playing) .ly.active.wordsync .w.cur.held {animation-play-state:running,paused}
+}
+@keyframes lyricRise {
+  from {transform:translateY(.19em);opacity:.62}
+  to {transform:translateY(0);opacity:1}
+}
+@keyframes wordLift {
+  from {transform:translateY(0) scale(1)}
+  to {transform:translateY(-.075em) scale(1.045)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .ly.active.wordsync .w.cur.held,.ly.active .dots i {animation:none}
 }
