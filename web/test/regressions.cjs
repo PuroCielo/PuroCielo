@@ -31,6 +31,30 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('download page button feedback and language indicator', async ctx=>{
+      ctx.setDefaultTimeout(6000);
+      await ctx.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+      const p=await ctx.newPage();
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await p.goto(base+'/');
+      for(const width of [1280,375]){
+        await p.setViewportSize({width,height:820});
+        const link=p.locator('#dl-apk');
+        await link.hover();await p.mouse.down();
+        await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('#dl-apk')).scale)<1);
+        await p.mouse.move(1,1);await p.mouse.up();
+        await p.locator('.lang [data-l="en"]').click();
+        await p.waitForFunction(()=>document.querySelector('.lang [data-l="en"]').classList.contains('on') &&
+          new DOMMatrix(getComputedStyle(document.querySelector('.lang'),'::before').transform).m41>20);
+        await p.locator('.lang [data-l="ru"]').click();
+        await p.locator('.lang [data-l="ru"].on').waitFor();
+        assert.equal(await p.locator('.lang').evaluate(el=>getComputedStyle(el,'::before').content),'""');
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await p.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await p.locator('#dl-win').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+      assert.equal(await p.locator('.lang').evaluate(el=>getComputedStyle(el,'::before').content),'none');
+    });
     await check('button feedback, sliding choices and reduced motion',async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p=await ctx.newPage();
