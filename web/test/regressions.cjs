@@ -100,6 +100,7 @@ const server = http.createServer((req, res) => {
       assert.equal(links.length,8);
       for(const hash of links){
         await p.locator('[href="'+hash+'"]').first().click();
+        await p.locator('.pref-grid a[aria-current][href="'+hash+'"]').waitFor();
         await p.locator('.settings-page .setting').first().waitFor();
         if(hash.endsWith('/appearance')){
           await p.locator('[data-k="playerFont"][data-v="serif"]').click();
@@ -110,8 +111,7 @@ const server = http.createServer((req, res) => {
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),hash);
         assert.equal(await p.locator('.pref-grid [aria-current]').getAttribute('href'),hash);
         assert.equal(await p.locator('.pref-grid').evaluate(el=>new Set([...el.children].map(c=>c.offsetTop)).size),1);
-        await p.evaluate(()=>location.hash='#/settings');
-        await search.waitFor();
+
       }
     });
     await check('web updates on empty home and settings',async ctx=>{

@@ -59,8 +59,10 @@ jobs:
           gradle -p android assembleRelease --no-daemon
           cp android/app/build/outputs/apk/release/app-release.apk PuroCielo.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --print-certs PuroCielo.apk > "$RUNNER_TEMP/cert.txt"
-          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/cert.txt")
+          "$tools" verify --print-certs PuroCielo.apk
+          "$tools" verify --print-certs-pem PuroCielo.apk > "$RUNNER_TEMP/cert.txt"
+          test "$(grep -c 'BEGIN CERTIFICATE' "$RUNNER_TEMP/cert.txt")" = 1
+          actual=$(openssl x509 -in "$RUNNER_TEMP/cert.txt" -outform DER | sha256sum | cut -d' ' -f1)
           test "$actual" = "b59e8a17b3c7b880a75c37e082a37f8df0a89ce3d71f591d29a4a383420c2ca3" || { echo "Unexpected Android signing certificate"; exit 1; }
           echo "Verified Android signing certificate: $actual"
       - name: Protect published versions
