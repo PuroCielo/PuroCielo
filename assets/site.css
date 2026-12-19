@@ -261,15 +261,15 @@ html.theme-collapse::view-transition-new(root) { z-index: 1; clip-path: none; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button) {
     -webkit-tap-highlight-color: transparent;
-    transition: scale .36s cubic-bezier(.19,1.65,.36,1), background-color .18s,
+    transition: scale .44s cubic-bezier(.18,1.95,.32,1), background-color .18s,
                 color .18s, transform .18s, opacity .18s;
   }
   :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button):not(:disabled):active {
-    scale: .955;
+    scale: .935;
     transition-duration: 75ms;
     transition-timing-function: ease-out;
   }
-  .icon-button:not(:disabled):active { scale: .87; }
+  .icon-button:not(:disabled):active { scale: .84; }
   @supports selector(:has(> button.on)) {
     .lang, .tabs { position: relative; isolation: isolate; }
     .lang button { flex: 1 0 0; }
@@ -282,7 +282,7 @@ html.theme-collapse::view-transition-new(root) { z-index: 1; clip-path: none; }
       background: var(--accent);
       pointer-events: none;
       z-index: -1;
-      transition: transform .32s cubic-bezier(.22,1.12,.36,1);
+      transition: transform .32s cubic-bezier(.22,1.22,.36,1);
     }
     .tabs:has(> button.on)::before { inset: 4px auto 4px 4px; width: calc(50% - 6px); }
     .lang:has(> button:last-child.on)::before { transform: translateX(100%); }
