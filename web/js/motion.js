@@ -46,3 +46,41 @@ export function dismissElement(el) {
     if (animation) animation.finished.then(() => el.remove(), () => el.remove());
     else el.remove();
 }
+
+// Restore continuity when a setting replaces its own DOM during a click.
+export function prepareControlMotion(control) {
+    if (!motionEnabled() || !control.closest('.settings-page')) return;
+    const toggle = control.matches('.switch');
+    const group = control.closest('.seg');
+    if (!toggle && !group) return;
+    const selector = toggle ? '.settings-page .switch' : '.settings-page .seg';
+    const index = [...document.querySelectorAll(selector)].indexOf(group || control);
+    const previous = toggle ? control : group.querySelector('.on,.active');
+    if (!previous || previous === control && !toggle) return;
+    const left = previous.offsetLeft, width = previous.offsetWidth;
+    const track = toggle && getComputedStyle(control).backgroundColor;
+    const checked = control.classList.contains('on');
+    return () => {
+        if (!motionEnabled()) return;
+        const next = document.querySelectorAll(selector)[index];
+        if (!next) return;
+        if (toggle) {
+            if (next.dataset.k !== control.dataset.k || next.classList.contains('on') === checked) return;
+            animate(next, [{backgroundColor:track}, {backgroundColor:getComputedStyle(next).backgroundColor}], {duration:230});
+            const start = checked ? 20 : 0, end = 20 - start;
+            animate(next.querySelector('i'), [
+                {transform:'translateX('+start+'px) scaleX(1.12)'},
+                {transform:'translateX('+end+'px) scaleX(1)'}
+            ], {duration:340, easing:'cubic-bezier(.22,1.24,.36,1)'});
+            return;
+        }
+        const selected = next.querySelector('.on,.active');
+        if (!selected || !selected.offsetWidth || selected.dataset.v !== control.dataset.v) return;
+        selected.style.setProperty('--from-x', (left-selected.offsetLeft)+'px');
+        selected.style.setProperty('--from-width', width/selected.offsetWidth);
+        selected.classList.add('sliding-choice');
+        const clear = () => selected.classList.remove('sliding-choice');
+        selected.addEventListener('animationend', clear, {once:true});
+        selected.addEventListener('animationcancel', clear, {once:true});
+    };
+}

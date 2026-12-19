@@ -81,7 +81,6 @@ img { display: block; max-width: 100%; }
   font-weight: 600; font-size: 15px; letter-spacing: -.01em; transition: transform .2s var(--ease), background .2s, box-shadow .25s, opacity .2s; white-space: nowrap;
 }
 .btn .ic { width: 18px; height: 18px; }
-.btn:active { transform: scale(.96); }
 .btn.sm { height: 34px; padding: 0 14px; font-size: 13.5px; }
 .btn.block { width: 100%; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 24px -10px var(--accent); }
@@ -99,7 +98,6 @@ img { display: block; max-width: 100%; }
 }
 .icon-btn .ic { width: 20px; height: 20px; }
 .icon-btn:hover { color: var(--text); background: var(--hover); }
-.icon-btn:active { transform: scale(.9); }
 .icon-btn.sm { width: 28px; height: 28px; } .icon-btn.sm .ic { width: 16px; height: 16px; }
 .icon-btn.lg { width: 42px; height: 42px; } .icon-btn.lg .ic { width: 24px; height: 24px; }
 .icon-btn.xl { width: 56px; height: 56px; color: var(--text); } .icon-btn.xl .ic { width: 30px; height: 30px; }
@@ -111,7 +109,6 @@ img { display: block; max-width: 100%; }
 }
 .play-btn .ic { width: 22px; height: 22px; }
 .play-btn:hover { transform: scale(1.07); background: var(--accent-2); }
-.play-btn:active { transform: scale(.94); }
 .play-btn.xl { width: 76px; height: 76px; } .play-btn.xl .ic { width: 34px; height: 34px; }
 
 /* ---------- ползунки ---------- */
@@ -970,7 +967,6 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 .toast.in { transform: none; }
 .side-link, #tabbar a { transition: background .24s ease, color .24s ease, transform .28s var(--motion-soft); }
 .seg button, .chip, .menu-item { transition: background .24s ease, color .24s ease, transform .24s var(--motion-soft); }
-.seg button:active, .chip:active, .menu-item:active, #tabbar a:active { transform: scale(.97); }
 .switch i { transition: transform .36s var(--motion-soft), background .25s ease; }
 @media (hover: hover) and (pointer: fine) {
   .side-link:hover { transform: translateX(2px); }
@@ -1161,4 +1157,37 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
   .pref-grid small {font-size:13px;margin-top:3px}
   .pref-grid span {width:38px;height:38px;border-radius:12px}
   .pref-search {margin-bottom:12px}
+}
+
+/* Press feedback uses scale independently of positioning and hover transforms. */
+.settings-page .seg {position:relative}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link) {
+    transition:scale .36s cubic-bezier(.19,1.65,.36,1), background-color .2s, color .2s, box-shadow .22s, opacity .18s, transform .2s var(--ease);
+  }
+  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.pref-back,.palette-grid button,.news-link):not(:disabled):active {
+    scale:.955;transition-duration:75ms;transition-timing-function:ease-out;
+  }
+  :root:not(.no-anim) :is(.icon-btn,.play-btn):not(:disabled):active {scale:.87}
+  :root:not(.no-anim) :is(.pref-grid a,.news-link):active {scale:.98;background-color:var(--accent-soft)}
+  :root:not(.no-anim) .switch i {border-radius:24px;transition:width .22s,transform .32s var(--motion-soft),background .25s}
+  :root:not(.no-anim) .switch:active i {width:29px;transition-duration:95ms}
+  :root:not(.no-anim) .switch.on:active i {transform:translateX(15px)}
+  :root:not(.no-anim) .settings-page .seg button.sliding-choice {
+    position:relative;isolation:isolate;background:transparent;transition:none;
+    animation:choice-ink .28s ease both;
+  }
+  :root:not(.no-anim) .sliding-choice::before {
+    content:"";position:absolute;inset:0;background:var(--accent);border-radius:inherit;
+    pointer-events:none;z-index:-1;transform-origin:left center;
+    animation:choice-glide .32s cubic-bezier(.22,1.12,.36,1) both;
+  }
+}
+@keyframes choice-glide {
+  from {transform:translateX(var(--from-x)) scaleX(var(--from-width))}
+  to {transform:translateX(0) scaleX(1)}
+}
+@keyframes choice-ink {
+  from {color:var(--text)}
+  55%,to {color:var(--accent-ink)}
 }

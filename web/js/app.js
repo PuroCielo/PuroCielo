@@ -33,7 +33,7 @@ import { initI18n, setLang } from './i18n.js';
 import { initAutoCovers, setArtistPhoto } from './covers-auto.js';
 import { initSync, signInEmail, signInGoogle, signOutSync, sync, syncNow } from './sync.js';
 
-import { revealView } from './motion.js';
+import { revealView, prepareControlMotion } from './motion.js';
 import { initLinkImport, openLinkImport } from './link-import.js';
 
 const view = $('#view');
@@ -559,8 +559,12 @@ document.addEventListener('click', e => {
         return;
     } // ссылки (в т.ч. на артистов) работают как обычно
     const act = e.target.closest('[data-action]');
-    if (act)
-        return doAction(act, e);
+    if (act) {
+        const finish = prepareControlMotion(act);
+        doAction(act, e);
+        finish?.();
+        return;
+    }
     const tr = e.target.closest('[data-track][data-list]');
     if (tr)
         return playFrom(tr);

@@ -31,6 +31,36 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('button feedback, sliding choices and reduced motion',async ctx=>{
+      ctx.setDefaultTimeout(7500);
+      const p=await ctx.newPage();
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await p.goto(base+'/app/#/settings');
+      const card=p.locator('.pref-grid a').first();
+      await card.hover();await p.mouse.down();
+      await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.pref-grid a')).scale)<1);
+      await p.mouse.up();
+      const toggle=p.locator('[data-k="coverAccent"]');
+      await toggle.waitFor();
+      const flip=()=>toggle.evaluate(b=>{
+        b.click();
+        return document.querySelector('[data-k="coverAccent"] i').getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('translateX')));
+      });
+      assert(await flip());
+      const choose=value=>p.locator('[data-k="playerFont"][data-v="'+value+'"]').evaluate(b=>{
+        b.click();
+        const active=document.querySelector('[data-k="playerFont"].on');
+        return getComputedStyle(active,'::before').animationName;
+      });
+      assert.equal(await choose('serif'),'choice-glide');
+      await p.locator('.sliding-choice').waitFor({state:'detached'});
+      await p.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await choose('system'),'none');
+      assert.equal(await flip(),false);
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await p.locator('[data-k="anim"]').click();
+      assert.equal(await choose('serif'),'none');
+    });
     await check('mobile settings directory, search and deep links', async ctx=>{
       ctx.setDefaultTimeout(6000);
       const p=await ctx.newPage();
