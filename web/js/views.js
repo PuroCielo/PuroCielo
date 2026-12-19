@@ -719,7 +719,6 @@ export function settingsView(section) {
       <section class="pref-body"><h2 class="sg-title">${currentGroup.title}</h2>${currentGroup.body()}</section>
     </div>`;
 }
-}
 // ---------- Дубликаты ----------
 export function duplicatesView() {
     const groups = duplicateGroups(), extra = groups.reduce((n, g) => n + g.extra.length, 0);
