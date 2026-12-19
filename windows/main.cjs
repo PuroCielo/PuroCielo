@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { fetchText } = require('./lyrics-fetch.cjs');
@@ -32,13 +32,15 @@ ipcMain.handle('clear-cache', (event, category) => trustedAlignment(event) ? saf
   if (updating) throw new Error('Дождитесь завершения обновления');
   await maintenance.clearCache(app.getPath('userData'), category); return { ok: true };
 })) : { error: 'Недоступно' });
+// Use Chromium's system proxy for both the release list and the signed asset redirect.
+const updateRequest = (url, options) => net.fetch(url, { ...options, credentials:'omit', cache:'no-store' });
 ipcMain.handle('check-update', event => trustedAlignment(event) ? safeResult(async () => {
   if (updating) throw new Error('Обновление уже загружается');
   updating = true;
   try {
-    const release = await maintenance.checkUpdate(app.getVersion());
+    const release = await maintenance.checkUpdate(app.getVersion(), updateRequest);
     if (!release) { latestUpdate = null; return { current:true }; }
-    await maintenance.downloadUpdate(release, app.getPath('userData'));
+    await maintenance.downloadUpdate(release, app.getPath('userData'), updateRequest);
     latestUpdate = release;
     return { ready:true, version:release.version, notes:release.notes };
   } finally { updating = false; }

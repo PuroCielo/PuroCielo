@@ -34,8 +34,8 @@ function selectRelease(releases, current) {
     .map(r => ({ version: r.tag_name.slice(8), notes: String(r.body || 'Улучшения и исправления Puro Cielo.').slice(0, 12000), asset: r.assets?.find(a => a.name === 'PuroCielo-Setup.exe') }))
     .find(r => newer(r.version, current) && r.asset) || null;
 }
-async function checkUpdate(current) {
-  const response = await fetch('https://api.github.com/repos/PuroCielo/PuroCielo/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+async function checkUpdate(current, request = fetch) {
+  const response = await request('https://api.github.com/repos/PuroCielo/PuroCielo/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(45000) });
   if (!response.ok) throw new Error('Не удалось проверить обновления. Попробуйте позже.');
   const releases = await response.json();
   if (!Array.isArray(releases)) throw new Error('Некорректный ответ сервера обновлений');
@@ -55,14 +55,14 @@ async function verifiedInstaller(release, userData) {
   for await (const chunk of require('node:fs').createReadStream(target)) hash.update(chunk);
   return 'sha256:'+hash.digest('hex') === release.asset.digest ? target : null;
 }
-async function downloadUpdate(release, userData) {
+async function downloadUpdate(release, userData, request = fetch) {
   const { asset } = release;
   const expected = asset.browser_download_url;
   const target = updatePath(release, userData), partial = target+'.partial';
   await fs.mkdir(path.dirname(target), { recursive:true });
   if (await verifiedInstaller(release, userData)) return target;
   await fs.rm(partial, { force:true });
-  const response = await fetch(expected, { signal: AbortSignal.timeout(20 * 60 * 1000) });
+  const response = await request(expected, { signal: AbortSignal.timeout(20 * 60 * 1000) });
   if (!response.ok || !response.body) throw new Error('Не удалось скачать обновление');
   const file = await fs.open(partial, 'wx'); const hash = createHash('sha256'); let size = 0;
   try {
