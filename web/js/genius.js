@@ -1,3 +1,4 @@
+import { widget } from './widget.js';
 import { artistMatch, extractGenius, htmlToText, norm, titleMatch } from './lyrics-web.js';
 
 // Genius — главный источник обычного (не синхронного) текста.
@@ -80,43 +81,10 @@ export function pickGenius(json, artists, title, skip = []) {
 }
 // The official widget runs in an isolated document. Late document.write calls
 // must never replace the player page after a search is cancelled.
-export function geniusEmbed(id, ms = 5000, signal) {
-    return new Promise(resolve => {
-        if (signal?.aborted || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return resolve('');
-        const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-scripts');
-        frame.setAttribute('aria-hidden', 'true');
-        frame.tabIndex = -1;
-        frame.style.cssText = 'position:absolute;width:1px;height:1px;border:0;visibility:hidden';
-        const token = 'puro-lyrics-' + Math.random().toString(36).slice(2);
-        let done = false;
-        const end = html => {
-            if (done) return;
-            done = true; clearTimeout(timer);
-            window.removeEventListener('message', receive);
-            signal?.removeEventListener('abort', cancel);
-            frame.remove(); resolve(embedText(html));
-        };
-        const receive = event => {
-            if (event.source !== frame.contentWindow || event.data?.token !== token || typeof event.data.html !== 'string') return;
-            end(event.data.html.slice(0, 500000));
-        };
-        const cancel = () => end('');
-        const timer = setTimeout(cancel, ms);
-        window.addEventListener('message', receive);
-        signal?.addEventListener('abort', cancel, { once: true });
-        frame.srcdoc = `<script>
-            let captured = '';
-            document.write = (...parts) => { captured += parts.join(''); };
-            function finish() {
-                const body = document.querySelector('.rg_embed_body');
-                const html = captured || (body ? '<div class="rg_embed_body">' + body.innerHTML + '</div><div class="rg_embed_footer"></div>' : '');
-                parent.postMessage({ token: ${JSON.stringify(token)}, html }, '*');
-            }
-        <\/script><div id="rg_embed_link_${Number(id)}" class="rg_embed_link" data-song-id="${Number(id)}"></div>
-        <script src="https://genius.com/songs/${Number(id)}/embed.js" onload="setTimeout(finish,150)" onerror="finish()"><\/script>`;
-        document.body.appendChild(frame);
-    });
+export async function geniusEmbed(id, ms = 5000, signal) {
+    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) return '';
+    const html = await widget('https://genius.com/songs/'+Number(id)+'/embed.js','lyrics',ms,signal);
+    return typeof html === 'string' ? embedText(html.slice(0,500000)) : '';
 }
 // html виджета → текст песни
 export function embedText(html) {

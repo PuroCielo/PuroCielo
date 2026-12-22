@@ -31,6 +31,39 @@ const server = http.createServer((req, res) => {
     finally { await context.close(); }
   }
   try {
+    await check('player protection: bundled policy, account switch and local settings',async ctx=>{
+      const p=await ctx.newPage();
+      await p.goto(base+'/app/#/settings');
+      await p.locator('.pref-grid').waitFor();
+      const policy=await p.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+      assert(policy.includes("script-src-attr 'none'") && !policy.includes('unsafe-eval'));
+      const widgetSource = await p.evaluate(async()=>{
+        const response=await fetch('/web/js/widget.js');
+        return (await response.text()).split(String.fromCharCode(96))[1].replace(/\r\n/g,'\n');
+      });
+      const digest=require('node:crypto').createHash('sha256').update(widgetSource).digest('base64');
+      assert(policy.includes("'sha256-"+digest+"'"));
+      await p.goto(base+'/__fixture');
+      const result=await p.evaluate(async()=>{
+        const sync=await import('/web/js/sync.js');
+        const {state}=await import('/web/js/state.js');
+        const settings=sync.portableSettings({lyricsProxy:'local',keepAwake:true,anim:'wrong',lang:'en',unexpected:true});
+        let change,finish;
+        const pending=new Promise(resolve=>{finish=resolve});
+        window.__puroFirebase=[{initializeApp:()=>({})},{getAuth:()=>({}),onAuthStateChanged:(_,cb)=>{change=cb}},{
+          getFirestore:()=>({}),doc:(_, ...parts)=>parts.join('/'),getDoc:()=>pending,onSnapshot:()=>()=>{}
+        }];
+        localStorage.setItem('puro-sync-test','{}');
+        await sync.initSync();
+        change({uid:'alice'});
+        const store=sync.connectStore();
+        change(null);
+        finish({exists:()=>true,data:()=>({username:'stale',updatedAt:2,device:'remote'})});
+        const rejected=await store.put('host',{}).then(()=>false,()=>true);
+        return {settings,rejected,stale:state.profile.username==='stale'};
+      });
+      assert.deepEqual(result,{settings:{lang:'en'},rejected:true,stale:false});
+    });
     await check('download page button feedback and language indicator', async ctx=>{
       ctx.setDefaultTimeout(6000);
       await ctx.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
@@ -41,8 +74,12 @@ const server = http.createServer((req, res) => {
         await p.setViewportSize({width,height:820});
         const link=p.locator('#dl-apk');
         await link.hover();await p.mouse.down();
-        await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('#dl-apk')).scale)<1);
+        await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('#dl-apk')).scale)>1.03);
+        const box=await link.boundingBox();
+        await p.mouse.move(box.x+box.width*.72,box.y+box.height*.52);
+        await p.waitForFunction(()=>parseFloat(document.querySelector('#dl-apk').style.getPropertyValue('--tx'))>0.5);
         await p.mouse.move(1,1);await p.mouse.up();
+        await p.waitForFunction(()=>!document.querySelector('#dl-apk').classList.contains('engaged'));
         await p.locator('.lang [data-l="en"]').click();
         await p.waitForFunction(()=>document.querySelector('.lang [data-l="en"]').classList.contains('on') &&
           new DOMMatrix(getComputedStyle(document.querySelector('.lang'),'::before').transform).m41>20);
@@ -63,7 +100,9 @@ const server = http.createServer((req, res) => {
       const card=p.locator('.pref-grid a').first();
       await card.hover();await p.mouse.down();
       await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.pref-grid a')).scale)<1);
+      await p.evaluate(()=>{addEventListener('hashchange',()=>{window.settingsOpened=true},{once:true})});
       await p.mouse.up();
+      await p.waitForFunction(()=>window.settingsOpened);
       const toggle=p.locator('[data-k="coverAccent"]');
       await toggle.waitFor();
       const flip=()=>toggle.evaluate(b=>{

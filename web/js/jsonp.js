@@ -1,14 +1,10 @@
-// JSONP: ответ сервиса подключается как <script> — так можно спрашивать сервисы без CORS (Deezer, iTunes)
-let seq = 0;
-export function jsonp(url, param = 'callback', timeout = 9000) {
-    return new Promise(res => {
-        const cb = '__puroJsonp' + (++seq) + '_' + Date.now(), sc = document.createElement('script');
-        let done = false;
-        const end = v => { if (done) return; done = true; clearTimeout(tm); try { delete window[cb]; } catch { window[cb] = undefined; } sc.remove(); res(v); };
-        const tm = setTimeout(() => end(null), timeout);
-        window[cb] = d => end(d);
-        sc.onerror = () => end(null);
-        sc.src = url + (url.includes('?') ? '&' : '?') + param + '=' + cb;
-        document.head.appendChild(sc);
-    });
+import { widget } from './widget.js';
+
+// JSONP responses must never execute in the account's browsing context.
+export async function jsonp(url, param = 'callback', timeout = 9000) {
+    const src = new URL(url);
+    if (!['https://api.deezer.com','https://itunes.apple.com'].includes(src.origin) ||
+        src.username || src.password || param !== 'callback') return null;
+    src.searchParams.set(param,'puroResponse');
+    return widget(src.href,'catalog',timeout);
 }

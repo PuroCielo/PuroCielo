@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validName(name) {
+      return name is string && name.matches('^[a-z0-9_.]{3,24}$');
+    }
+    match /usernames/{name} {
+      // Registration checks one name at a time, never the whole directory.
+      allow get: if validName(name);
+      allow create: if request.auth != null && validName(name)
+        && request.resource.data.keys().hasOnly(['uid','at'])
+        && request.resource.data.at is int
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == name;
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['username','at'])
+        && request.resource.data.at is int
+        && validName(request.resource.data.username)
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+    }
+    match /sync/{uid} {
+      allow get, delete: if owner(uid);
+      allow create, update: if owner(uid) && validSync(request.resource.data);
+      function validSync(d) {
+        return d.keys().hasOnly(['v','updatedAt','device','profile','settings','theme','likes','playlists','smart','plays','tagEdits','blobs'])
+          && d.v == 1 && d.updatedAt is int && d.device is string
+          && d.likes is list && d.playlists is list && d.smart is list
+          && d.plays is map && d.tagEdits is map && d.blobs is map
+          && d.profile is map && d.profile.keys().hasOnly(['name','username'])
+          && d.theme in ['light','dark'] && d.settings is map
+          && !d.settings.keys().hasAny(['lyricsProxy','__proto__','prototype','constructor']);
+      }
+      match /blobs/{id} {
+        allow get, delete: if owner(uid);
+        allow create, update: if owner(uid) && validBlob(request.resource.data);
+        function validBlob(d) {
+          return d.keys().hasOnly(['kind','key','data','at'])
+            && d.key is string && d.data is string && d.data.size() < 900000
+            && ((d.kind == 'connect' && d.key in ['host','cmd'] && id == 'connect-v1-' + d.key)
+              || (d.kind == 'ly' && id.matches('^ly_[a-z0-9-]+$') && d.at is int)
+              || (d.kind in ['ct','ca'] && id.matches('^' + d.kind + '_[a-z0-9-]+$'))
+              || (d.kind in ['avatar','banner'] && id == d.kind && d.key == ''));
+        }
+      }
+    }
+  }
+}

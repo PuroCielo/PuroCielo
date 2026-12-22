@@ -93,9 +93,10 @@ export function openTrackInfo(id) {
                     const res = await mbSearch(title, artist);
                     $('#ti-status').textContent = res.length ? 'Выберите подходящий вариант:' : 'Ничего не найдено — попробуйте изменить название или артиста.';
                     $('#ti-results').innerHTML = res.map((r, i) => `<button class="ti-res" data-i="${i}">
-              <span class="ti-cov">${r.releaseId ? `<img src="${CAA}/${r.releaseId}/front-250" alt="" loading="lazy" onerror="this.remove()">` : ''}${icon('disc')}</span>
+              <span class="ti-cov">${r.releaseId ? `<img src="${CAA}/${esc(r.releaseId)}/front-250" alt="" loading="lazy">` : ''}${icon('disc')}</span>
               <span class="ti-txt"><b>${esc(r.title)}</b><span>${esc(r.artist)}${r.album ? ' · ' + esc(r.album) : ''}${r.year ? ' · ' + r.year : ''}</span></span>
               <span class="ti-len">${r.length ? fmtTime(r.length) : ''}</span></button>`).join('');
+                    $('#ti-results').querySelectorAll('img').forEach(img => img.onerror = () => img.remove());
                     $('#ti-results').onclick = e => {
                         const b = e.target.closest('.ti-res');
                         if (!b)

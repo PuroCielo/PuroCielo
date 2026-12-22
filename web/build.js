@@ -22,7 +22,7 @@ const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
 let out = '(function(){"use strict";var defs={},cache={};function req(n){n=n.replace(/^\\.\\//,"");if(cache[n])return cache[n].exports;var m=cache[n]={exports:{}};defs[n](m,m.exports,req);return m.exports}\n';
 for (const f of files) {
   const src = rd(path.join(dir, f)).replace(/__APP_VERSION__/g, VERSION);
-  const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.Node16, target: ts.ScriptTarget.ES2020 } }).outputText;
   out += `defs[${JSON.stringify(f)}]=function(module,exports,require){${js}\n};\n`;
 }
 out += 'req("app.js")})();\n';
@@ -42,9 +42,17 @@ wr(path.join(WWW, 'manifest.webmanifest'), manifest);
 const LINK_CSS = '<link rel="stylesheet" href="css/styles.css">', SCRIPT = '<script src="dist/app.js"></script>';
 if (!shell.includes(LINK_CSS) || !shell.includes(SCRIPT)) { console.error('index.src.html: нет ссылок на css/styles.css и dist/app.js'); process.exit(1); }
 const single = shell.replace(LINK_CSS, () => '<style>\n' + css.trim() + '\n</style>').replace(SCRIPT, () => '<script>\n' + out.trim() + '\n</script>');
-wr(path.join(APP, 'index.html'), single);
+const hashSource = text => "'sha256-" + require('node:crypto').createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('base64') + "'";
+const widgetBody = rd(path.join(dir,'widget.js')).match(/export const widgetScript = `([\s\S]*?)`;/)[1];
+if (!out.replace(/\r\n/g,'\n').includes(widgetBody.replace(/\r\n/g,'\n'))) throw Error('Widget script changed during compilation');
+const policy = [
+  "base-uri 'none'", "object-src 'none'", "form-action 'none'", "script-src-attr 'none'",
+  "script-src " + hashSource('\n'+out.trim()+'\n') + ' ' + hashSource(widgetBody) + " 'strict-dynamic'"
+].join('; ');
+const protectedPage = single.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="'+policy+'"><meta name="referrer" content="no-referrer">');
+wr(path.join(APP, 'index.html'), protectedPage);
 // для app/ офлайн-кэш — только сама страница, манифест и иконки
-const revision = require('node:crypto').createHash('sha256').update(single.replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
+const revision = require('node:crypto').createHash('sha256').update(protectedPage.replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
 wr(path.join(APP, 'sw.js'), sw.replace('puro-' + VERSION, 'puro-web-' + VERSION + '-' + revision).replace(/'css\/styles\.css', 'dist\/app\.js', /, ''));
 wr(path.join(APP, 'manifest.webmanifest'), manifest);
 for (const ic of fs.readdirSync(path.join(WWW, 'icons'))) {

@@ -1,5 +1,5 @@
 import { firebaseConfig } from './firebase-config.js';
-import { emit, on, save, state, touchLibrary } from './state.js';
+import { DEFAULT_SETTINGS, emit, on, save, state, touchLibrary } from './state.js';
 import { hash } from './util.js';
 import { isNative } from './native.js';
 import { kvSet } from './db.js';
@@ -13,7 +13,7 @@ import { kvSet } from './db.js';
 //             sync/{uid}/blobs/{docId}   — по одной картинке: { kind: 'ct'|'ca'|'avatar'|'banner', key, data }
 //             sync/{uid}/blobs/ly_…      — по одному точному тексту песни: { kind: 'ly', key, data: JSON }
 const FB = '10.12.2', G = `https://www.gstatic.com/firebasejs/${FB}`;
-const importUrl = new Function('u', 'return import(u)'); // настоящий import() (сборка не должна превращать его в require)
+const importUrl = u => import(u);
 const DEVICE = (() => { try {
     let d = localStorage.getItem('puro-device');
     if (!d)
@@ -25,19 +25,32 @@ catch {
 } })();
 // не переносим то, что относится к конкретному устройству
 const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy','autoBT','deviceEQ','volumeHold'];
+let session = 0;
+const settingTypes = {...DEFAULT_SETTINGS, playerFont:'default',coverAccent:false,bottomTabs:[]};
+export function portableSettings(input) {
+    return Object.fromEntries(Object.entries(input || {}).filter(([k,v])=>{
+        if (!Object.prototype.hasOwnProperty.call(settingTypes,k) || LOCAL_SETTINGS.includes(k)) return false;
+        const sample=settingTypes[k];
+        if (Array.isArray(sample)) return Array.isArray(v) && v.length<=64 &&
+            (k==='eqCustom' ? v.length===sample.length && v.every(Number.isFinite) :
+                v.every(x=>typeof x==='string' && /^[a-z0-9_-]{1,48}$/i.test(x)));
+        return typeof v===typeof sample && (typeof v==='string' ? /^[a-z0-9_-]{1,48}$/i.test(v) :
+            typeof v==='boolean' || Number.isFinite(v));
+    }));
+}
 export function connectStore(){
     if(!uidNow || !F || !db)return null;
-    const uid=uidNow;
+    const uid=uidNow, epoch=session;
     const ref=k=>F.doc(db,'sync',uid,'blobs','connect-v1-'+k);
     return {uid,
-        put:(k,value)=>F.setDoc(ref(k),{kind:'connect',key:k,data:JSON.stringify(value)}),
+        put:(k,value)=>epoch!==session ? Promise.reject(new Error("Аккаунт изменился")) : F.setDoc(ref(k),{kind:'connect',key:k,data:JSON.stringify(value)}),
         watch:(k,fn,error)=>F.onSnapshot(ref(k),snap=>{
-            if(snap.metadata?.fromCache)return;
+            if(epoch!==session || snap.metadata?.fromCache)return;
             try{fn(snap.exists()?JSON.parse(snap.data().data):null)}catch{error()}
         },error),
         clear:session=>F.runTransaction(db,async tx=>{
             const doc=await tx.get(ref('host'));
-            if(doc.exists()&&JSON.parse(doc.data().data).session===session){
+            if(epoch===session&&doc.exists()&&JSON.parse(doc.data().data).session===session){
                 tx.delete(ref('host'));tx.delete(ref('cmd'));
             }
         })
@@ -72,7 +85,7 @@ const mapKeys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]
 // ---------- что отправляем ----------
 export function payload() {
     const { P } = keyMaps();
-    const settings = { ...state.settings };
+    const settings = portableSettings(state.settings);
     if(settings.deviceEQ){delete settings.eq;delete settings.eqCustom;}
     for (const k of LOCAL_SETTINGS)
         delete settings[k];
@@ -121,10 +134,44 @@ function merge(L, R, firstTime) {
         tagEdits: { ...(R.tagEdits || {}), ...L.tagEdits } };
 }
 // ---------- применить пришедшее ----------
-async function applyRemote(R, uid) {
+async function applyRemote(R, uid, guard) {
     applying = true;
     try {
         const { I } = keyMaps();
+        // картинки: скачиваем только изменившиеся
+        if (R.blobs) {
+            const mine = blobIndex(localBlobs());
+            const covers = { t: {}, a: {} };
+            const { I: I2 } = keyMaps();
+            let avatar = null, banner = null;
+            const have = localBlobs();
+            for (const [id, h] of Object.entries(R.blobs)) {
+                let b = mine[id] === h ? have[id] : null;
+                if (!/^(avatar|banner|c[ta]_[a-z0-9-]+)$/.test(id)) continue;
+                if (!b) {
+                    const snap = await F.getDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => null);
+                    guard();
+                    b = snap && snap.exists() ? snap.data() : null;
+                }
+                if (!b || typeof b.key !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype,b.key) ||
+                    typeof b.data !== 'string' || b.data.length>=900000 ||
+                    !(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(b.data) ||
+                      /^https:\/\/[^\s"'<>]+$/i.test(b.data))) continue;
+                if (b.kind === 'ct')
+                    covers.t[I2(b.key)] = b.data;
+                else if (b.kind === 'ca')
+                    covers.a[b.key] = b.data;
+                else if (b.kind === 'avatar')
+                    avatar = b.data;
+                else if (b.kind === 'banner')
+                    banner = b.data;
+            }
+            await kvSet('covers', covers);
+            guard();
+            state.covers = covers;
+            state.profile.avatar = avatar;
+            state.profile.banner = banner;
+        }
         if (Array.isArray(R.likes))
             state.likes = new Set(R.likes.map(I));
         if (Array.isArray(R.playlists))
@@ -138,44 +185,15 @@ async function applyRemote(R, uid) {
         if (R.settings) {
             const keep = Object.fromEntries(LOCAL_SETTINGS.map(k => [k, state.settings[k]]));
             if(state.settings.deviceEQ){keep.eq=state.settings.eq;keep.eqCustom=state.settings.eqCustom;}
-            Object.assign(state.settings, R.settings, keep);
+            Object.assign(state.settings, portableSettings(R.settings), keep);
         }
-        if (R.theme)
+        if (['dark','light'].includes(R.theme))
             state.theme = R.theme;
         if (R.profile) {
-            if (R.profile.name)
+            if (typeof R.profile.name === "string" && R.profile.name.length <= 120 && R.profile.name)
                 state.profile.name = R.profile.name;
-            if (R.profile.username)
+            if (typeof R.profile.username === "string" && R.profile.username.length <= 64 && R.profile.username)
                 state.profile.username = R.profile.username;
-        }
-        // картинки: скачиваем только изменившиеся
-        if (R.blobs) {
-            const mine = blobIndex(localBlobs());
-            const covers = { t: {}, a: {} };
-            const { I: I2 } = keyMaps();
-            let avatar = null, banner = null;
-            const have = localBlobs();
-            for (const [id, h] of Object.entries(R.blobs)) {
-                let b = mine[id] === h ? have[id] : null;
-                if (!b) {
-                    const snap = await F.getDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => null);
-                    b = snap && snap.exists() ? snap.data() : null;
-                }
-                if (!b)
-                    continue;
-                if (b.kind === 'ct')
-                    covers.t[I2(b.key)] = b.data;
-                else if (b.kind === 'ca')
-                    covers.a[b.key] = b.data;
-                else if (b.kind === 'avatar')
-                    avatar = b.data;
-                else if (b.kind === 'banner')
-                    banner = b.data;
-            }
-            state.covers = covers;
-            await kvSet('covers', covers);
-            state.profile.avatar = avatar;
-            state.profile.banner = banner;
         }
         save();
         touchLibrary();
@@ -189,17 +207,20 @@ async function applyRemote(R, uid) {
     }
 }
 // ---------- отправить ----------
-async function push(uid, data) {
+async function push(uid, data, guard) {
+    guard();
     const blobs = localBlobs(), index = blobIndex(blobs);
     const m = readMeta(uid), sent = m.blobs || {};
     for (const [id, b] of Object.entries(blobs))
-        if (sent[id] !== index[id])
+        if (sent[id] !== index[id] && guard())
             await F.setDoc(F.doc(db, 'sync', uid, 'blobs', id), b);
     for (const id of Object.keys(sent))
-        if (!index[id])
+        if (!index[id] && guard())
             await F.deleteDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => { });
     const at = Date.now();
+    guard();
     await F.setDoc(F.doc(db, 'sync', uid), { ...data, blobs: index, v: 1, updatedAt: at, device: DEVICE });
+    guard();
     writeMeta(uid, { fp: fingerprint(), at, blobs: index });
     set({ lastAt: at, error: '' });
 }
@@ -213,27 +234,35 @@ async function reconcile(remote) {
         again = true;
         return;
     }
+    const epoch=session;
+    const guard=()=>{
+        if (session!==epoch || uid!==uidNow) throw new Error('Аккаунт изменился');
+        return true;
+    };
     busy = true;
     try {
         const m = readMeta(uid);
         const R = remote !== undefined ? remote : await F.getDoc(F.doc(db, 'sync', uid)).then(s => (s.exists() ? s.data() : null));
+        guard();
         const dirty = fingerprint() !== m.fp;
         const remoteNew = R && R.updatedAt && R.updatedAt !== m.at && R.device !== DEVICE;
         if (!R)
-            await push(uid, payload());
+            await push(uid, payload(), guard);
         else if (remoteNew && !dirty) {
-            await applyRemote(R, uid);
+            await applyRemote(R, uid, guard);
+            guard();
             writeMeta(uid, { fp: fingerprint(), at: R.updatedAt, blobs: R.blobs || {} });
             set({ lastAt: R.updatedAt, error: '' });
         }
         else if (remoteNew && dirty) {
-            await applyRemote({ ...merge(payload(), R, !m.fp), blobs: { ...(R.blobs || {}), ...blobIndex(localBlobs()) } }, uid);
-            await push(uid, payload());
+            await applyRemote({ ...merge(payload(), R, !m.fp), blobs: { ...(R.blobs || {}), ...blobIndex(localBlobs()) } }, uid, guard);
+            await push(uid, payload(), guard);
         }
         else if (dirty)
-            await push(uid, payload());
+            await push(uid, payload(), guard);
     }
     catch (e) {
+        if (epoch!==session) return;
         const code = String(e && (e.code || e.message) || e);
         set({ error: /permission-denied|insufficient permissions/i.test(code)
                 ? 'Firebase не пускает к данным синхронизации: опубликуйте новые правила Firestore (файл AUTH-SETUP.md в репозитории).'
@@ -264,6 +293,7 @@ async function loadFirebase() {
     return true;
 }
 function onUser(user) {
+    const epoch=++session;
     if (unsub) {
         unsub();
         unsub = null;
@@ -278,13 +308,13 @@ function onUser(user) {
     set({ status: 'in', user: { uid: user.uid, email: user.email || '', name: user.displayName || '' }, lastAt: readMeta(user.uid).at || 0 });
     reconcile();
     // изменения с другого устройства приходят сразу
-    unsub = F.onSnapshot(F.doc(db, 'sync', user.uid), s => { if (!applying && s.exists() && s.data().device !== DEVICE)
+    unsub = F.onSnapshot(F.doc(db, 'sync', user.uid), s => { if (epoch===session && !applying && s.exists() && s.data().device !== DEVICE)
         reconcile(s.data()); }, () => { });
     // свои изменения отправляем раз в несколько секунд, если что-то поменялось
     timer = setInterval(() => { if (!applying && fingerprint() !== readMeta(user.uid).fp)
         reconcile(); }, 5000);
     // ник, занятый на сайте, — в профиль
-    F.getDoc(F.doc(db, 'users', user.uid)).then(s => { const n = s.exists() && s.data().username; if (n && state.profile.username !== n) {
+    F.getDoc(F.doc(db, 'users', user.uid)).then(s => { const n = s.exists() && s.data().username; if (epoch===session && typeof n==="string" && n && state.profile.username !== n) {
         state.profile.username = n;
         save();
         emit('settings', 'profile');
@@ -321,7 +351,9 @@ export async function cloudLyricsGet(key) {
     if (!cloudReady())
         return undefined; // не вошли — спрашивать негде
     try {
+        const epoch=session;
         const s = await F.getDoc(F.doc(db, 'sync', uidNow, 'blobs', lyDoc(key)));
+        if (epoch!==session) return undefined;
         const d = s.exists() ? s.data() : null;
         return d && d.kind === 'ly' && d.key === key ? JSON.parse(d.data) : null;
     }
