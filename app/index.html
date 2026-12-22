@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru" data-theme="dark">
-<head>
+<head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'none'; script-src-attr 'none'; script-src 'sha256-xhrfXEDs9/869dNXksyqhtOJVmsaF76pS3vU1ZpTDn0=' 'sha256-1ZPSAFMG56u6bS9yHLJ7+qP4rXTrIHHLcBjjo3PDHA4=' 'strict-dynamic'"><meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Puro Cielo — музыкальный плеер</title>
@@ -1709,7 +1709,7 @@ function playlistMenu(anchor, id) {
             } } },
         ...((0, state_js_1.hasAlbumCover)('playlist:' + id) ? [{ icon: 'refresh', label: 'Вернуть коллаж', onClick: () => { (0, state_js_1.setAlbumCover)('playlist:' + id, null); renderSidePlaylists(); render({ keepScroll: true }); } }] : []),
         { icon: 'edit', label: 'Переименовать', onClick: async () => {
-                const { promptText } = await Promise.resolve().then(() => require('./ui.js'));
+                const { promptText } = await import('./ui.js');
                 const n = await promptText({ title: 'Переименовать плейлист', label: 'Название', value: p.name, ok: 'Сохранить' });
                 if (n)
                     (0, state_js_1.renamePlaylist)(id, n);
@@ -3911,6 +3911,7 @@ exports.geniusEmbed = geniusEmbed;
 exports.embedText = embedText;
 exports.cleanup = cleanup;
 exports.geniusLyrics = geniusLyrics;
+const widget_js_1 = require("./widget.js");
 const lyrics_web_js_1 = require("./lyrics-web.js");
 // Genius — главный источник обычного (не синхронного) текста.
 // Сайт Genius не разрешает браузеру читать свои страницы (CORS), поэтому идём несколькими путями по очереди:
@@ -4002,48 +4003,11 @@ function pickGenius(json, artists, title, skip = []) {
 }
 // The official widget runs in an isolated document. Late document.write calls
 // must never replace the player page after a search is cancelled.
-function geniusEmbed(id, ms = 5000, signal) {
-    return new Promise(resolve => {
-        if (signal?.aborted || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)
-            return resolve('');
-        const frame = document.createElement('iframe');
-        frame.setAttribute('sandbox', 'allow-scripts');
-        frame.setAttribute('aria-hidden', 'true');
-        frame.tabIndex = -1;
-        frame.style.cssText = 'position:absolute;width:1px;height:1px;border:0;visibility:hidden';
-        const token = 'puro-lyrics-' + Math.random().toString(36).slice(2);
-        let done = false;
-        const end = html => {
-            if (done)
-                return;
-            done = true;
-            clearTimeout(timer);
-            window.removeEventListener('message', receive);
-            signal?.removeEventListener('abort', cancel);
-            frame.remove();
-            resolve(embedText(html));
-        };
-        const receive = event => {
-            if (event.source !== frame.contentWindow || event.data?.token !== token || typeof event.data.html !== 'string')
-                return;
-            end(event.data.html.slice(0, 500000));
-        };
-        const cancel = () => end('');
-        const timer = setTimeout(cancel, ms);
-        window.addEventListener('message', receive);
-        signal?.addEventListener('abort', cancel, { once: true });
-        frame.srcdoc = `<script>
-            let captured = '';
-            document.write = (...parts) => { captured += parts.join(''); };
-            function finish() {
-                const body = document.querySelector('.rg_embed_body');
-                const html = captured || (body ? '<div class="rg_embed_body">' + body.innerHTML + '</div><div class="rg_embed_footer"></div>' : '');
-                parent.postMessage({ token: ${JSON.stringify(token)}, html }, '*');
-            }
-        <\/script><div id="rg_embed_link_${Number(id)}" class="rg_embed_link" data-song-id="${Number(id)}"></div>
-        <script src="https://genius.com/songs/${Number(id)}/embed.js" onload="setTimeout(finish,150)" onerror="finish()"><\/script>`;
-        document.body.appendChild(frame);
-    });
+async function geniusEmbed(id, ms = 5000, signal) {
+    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0)
+        return '';
+    const html = await (0, widget_js_1.widget)('https://genius.com/songs/' + Number(id) + '/embed.js', 'lyrics', ms, signal);
+    return typeof html === 'string' ? embedText(html.slice(0, 500000)) : '';
 }
 // html виджета → текст песни
 function embedText(html) {
@@ -5226,25 +5190,15 @@ async function syncNativeLibrary(scan) {
 defs["jsonp.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.jsonp = jsonp;
-// JSONP: ответ сервиса подключается как <script> — так можно спрашивать сервисы без CORS (Deezer, iTunes)
-let seq = 0;
-function jsonp(url, param = 'callback', timeout = 9000) {
-    return new Promise(res => {
-        const cb = '__puroJsonp' + (++seq) + '_' + Date.now(), sc = document.createElement('script');
-        let done = false;
-        const end = v => { if (done)
-            return; done = true; clearTimeout(tm); try {
-            delete window[cb];
-        }
-        catch {
-            window[cb] = undefined;
-        } sc.remove(); res(v); };
-        const tm = setTimeout(() => end(null), timeout);
-        window[cb] = d => end(d);
-        sc.onerror = () => end(null);
-        sc.src = url + (url.includes('?') ? '&' : '?') + param + '=' + cb;
-        document.head.appendChild(sc);
-    });
+const widget_js_1 = require("./widget.js");
+// JSONP responses must never execute in the account's browsing context.
+async function jsonp(url, param = 'callback', timeout = 9000) {
+    const src = new URL(url);
+    if (!['https://api.deezer.com', 'https://itunes.apple.com'].includes(src.origin) ||
+        src.username || src.password || param !== 'callback')
+        return null;
+    src.searchParams.set(param, 'puroResponse');
+    return (0, widget_js_1.widget)(src.href, 'catalog', timeout);
 }
 
 };
@@ -12750,6 +12704,9 @@ function collectionRows(items) {
 
 };
 defs["soundcloud-login.js"]=function(module,exports,require){"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.loginButton = void 0;
 exports.prepareLogin = prepareLogin;
@@ -12758,7 +12715,7 @@ const state_js_1 = require("./state.js");
 const ui_js_1 = require("./ui.js");
 // Enable only after registering the callback and deploying the broker.
 const sc_session_js_1 = require("./sc-session.js");
-const qrcode_js_1 = require("./qrcode.js");
+const qrcode_js_1 = __importDefault(require("./qrcode.js"));
 const loginButton = () => sc_session_js_1.loginOrigin ? '<a class="btn btn-primary sm" data-sc-login target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Войти в SoundCloud</a> <button class="btn btn-soft sm" data-sc-qr>Войти по QR</button>' : '';
 exports.loginButton = loginButton;
 const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -13338,6 +13295,7 @@ function likedTracks() { return [...exports.state.likes].map(exports.getTrack).f
 defs["sync.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.syncNow = exports.canGoogle = exports.cloudReady = exports.pkeyOf = exports.sync = void 0;
+exports.portableSettings = portableSettings;
 exports.connectStore = connectStore;
 exports.payload = payload;
 exports.cloudLyricsGet = cloudLyricsGet;
@@ -13361,7 +13319,7 @@ const db_js_1 = require("./db.js");
 //             sync/{uid}/blobs/{docId}   — по одной картинке: { kind: 'ct'|'ca'|'avatar'|'banner', key, data }
 //             sync/{uid}/blobs/ly_…      — по одному точному тексту песни: { kind: 'ly', key, data: JSON }
 const FB = '10.12.2', G = `https://www.gstatic.com/firebasejs/${FB}`;
-const importUrl = new Function('u', 'return import(u)'); // настоящий import() (сборка не должна превращать его в require)
+const importUrl = u => import(u);
 const DEVICE = (() => {
     try {
         let d = localStorage.getItem('puro-device');
@@ -13375,15 +13333,30 @@ const DEVICE = (() => {
 })();
 // не переносим то, что относится к конкретному устройству
 const LOCAL_SETTINGS = ['keepAwake', 'lyricsProxy', 'autoBT', 'deviceEQ', 'volumeHold'];
+let session = 0;
+const settingTypes = { ...state_js_1.DEFAULT_SETTINGS, playerFont: 'default', coverAccent: false, bottomTabs: [] };
+function portableSettings(input) {
+    return Object.fromEntries(Object.entries(input || {}).filter(([k, v]) => {
+        if (!Object.prototype.hasOwnProperty.call(settingTypes, k) || LOCAL_SETTINGS.includes(k))
+            return false;
+        const sample = settingTypes[k];
+        if (Array.isArray(sample))
+            return Array.isArray(v) && v.length <= 64 &&
+                (k === 'eqCustom' ? v.length === sample.length && v.every(Number.isFinite) :
+                    v.every(x => typeof x === 'string' && /^[a-z0-9_-]{1,48}$/i.test(x)));
+        return typeof v === typeof sample && (typeof v === 'string' ? /^[a-z0-9_-]{1,48}$/i.test(v) :
+            typeof v === 'boolean' || Number.isFinite(v));
+    }));
+}
 function connectStore() {
     if (!uidNow || !F || !db)
         return null;
-    const uid = uidNow;
+    const uid = uidNow, epoch = session;
     const ref = k => F.doc(db, 'sync', uid, 'blobs', 'connect-v1-' + k);
     return { uid,
-        put: (k, value) => F.setDoc(ref(k), { kind: 'connect', key: k, data: JSON.stringify(value) }),
+        put: (k, value) => epoch !== session ? Promise.reject(new Error("Аккаунт изменился")) : F.setDoc(ref(k), { kind: 'connect', key: k, data: JSON.stringify(value) }),
         watch: (k, fn, error) => F.onSnapshot(ref(k), snap => {
-            if (snap.metadata?.fromCache)
+            if (epoch !== session || snap.metadata?.fromCache)
                 return;
             try {
                 fn(snap.exists() ? JSON.parse(snap.data().data) : null);
@@ -13394,7 +13367,7 @@ function connectStore() {
         }, error),
         clear: session => F.runTransaction(db, async (tx) => {
             const doc = await tx.get(ref('host'));
-            if (doc.exists() && JSON.parse(doc.data().data).session === session) {
+            if (epoch === session && doc.exists() && JSON.parse(doc.data().data).session === session) {
                 tx.delete(ref('host'));
                 tx.delete(ref('cmd'));
             }
@@ -13435,7 +13408,7 @@ const mapKeys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]
 // ---------- что отправляем ----------
 function payload() {
     const { P } = keyMaps();
-    const settings = { ...state_js_1.state.settings };
+    const settings = portableSettings(state_js_1.state.settings);
     if (settings.deviceEQ) {
         delete settings.eq;
         delete settings.eqCustom;
@@ -13487,10 +13460,46 @@ function merge(L, R, firstTime) {
         tagEdits: { ...(R.tagEdits || {}), ...L.tagEdits } };
 }
 // ---------- применить пришедшее ----------
-async function applyRemote(R, uid) {
+async function applyRemote(R, uid, guard) {
     applying = true;
     try {
         const { I } = keyMaps();
+        // картинки: скачиваем только изменившиеся
+        if (R.blobs) {
+            const mine = blobIndex(localBlobs());
+            const covers = { t: {}, a: {} };
+            const { I: I2 } = keyMaps();
+            let avatar = null, banner = null;
+            const have = localBlobs();
+            for (const [id, h] of Object.entries(R.blobs)) {
+                let b = mine[id] === h ? have[id] : null;
+                if (!/^(avatar|banner|c[ta]_[a-z0-9-]+)$/.test(id))
+                    continue;
+                if (!b) {
+                    const snap = await F.getDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => null);
+                    guard();
+                    b = snap && snap.exists() ? snap.data() : null;
+                }
+                if (!b || typeof b.key !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype, b.key) ||
+                    typeof b.data !== 'string' || b.data.length >= 900000 ||
+                    !(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(b.data) ||
+                        /^https:\/\/[^\s"'<>]+$/i.test(b.data)))
+                    continue;
+                if (b.kind === 'ct')
+                    covers.t[I2(b.key)] = b.data;
+                else if (b.kind === 'ca')
+                    covers.a[b.key] = b.data;
+                else if (b.kind === 'avatar')
+                    avatar = b.data;
+                else if (b.kind === 'banner')
+                    banner = b.data;
+            }
+            await (0, db_js_1.kvSet)('covers', covers);
+            guard();
+            state_js_1.state.covers = covers;
+            state_js_1.state.profile.avatar = avatar;
+            state_js_1.state.profile.banner = banner;
+        }
         if (Array.isArray(R.likes))
             state_js_1.state.likes = new Set(R.likes.map(I));
         if (Array.isArray(R.playlists))
@@ -13507,44 +13516,15 @@ async function applyRemote(R, uid) {
                 keep.eq = state_js_1.state.settings.eq;
                 keep.eqCustom = state_js_1.state.settings.eqCustom;
             }
-            Object.assign(state_js_1.state.settings, R.settings, keep);
+            Object.assign(state_js_1.state.settings, portableSettings(R.settings), keep);
         }
-        if (R.theme)
+        if (['dark', 'light'].includes(R.theme))
             state_js_1.state.theme = R.theme;
         if (R.profile) {
-            if (R.profile.name)
+            if (typeof R.profile.name === "string" && R.profile.name.length <= 120 && R.profile.name)
                 state_js_1.state.profile.name = R.profile.name;
-            if (R.profile.username)
+            if (typeof R.profile.username === "string" && R.profile.username.length <= 64 && R.profile.username)
                 state_js_1.state.profile.username = R.profile.username;
-        }
-        // картинки: скачиваем только изменившиеся
-        if (R.blobs) {
-            const mine = blobIndex(localBlobs());
-            const covers = { t: {}, a: {} };
-            const { I: I2 } = keyMaps();
-            let avatar = null, banner = null;
-            const have = localBlobs();
-            for (const [id, h] of Object.entries(R.blobs)) {
-                let b = mine[id] === h ? have[id] : null;
-                if (!b) {
-                    const snap = await F.getDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => null);
-                    b = snap && snap.exists() ? snap.data() : null;
-                }
-                if (!b)
-                    continue;
-                if (b.kind === 'ct')
-                    covers.t[I2(b.key)] = b.data;
-                else if (b.kind === 'ca')
-                    covers.a[b.key] = b.data;
-                else if (b.kind === 'avatar')
-                    avatar = b.data;
-                else if (b.kind === 'banner')
-                    banner = b.data;
-            }
-            state_js_1.state.covers = covers;
-            await (0, db_js_1.kvSet)('covers', covers);
-            state_js_1.state.profile.avatar = avatar;
-            state_js_1.state.profile.banner = banner;
         }
         (0, state_js_1.save)();
         (0, state_js_1.touchLibrary)();
@@ -13558,17 +13538,20 @@ async function applyRemote(R, uid) {
     }
 }
 // ---------- отправить ----------
-async function push(uid, data) {
+async function push(uid, data, guard) {
+    guard();
     const blobs = localBlobs(), index = blobIndex(blobs);
     const m = readMeta(uid), sent = m.blobs || {};
     for (const [id, b] of Object.entries(blobs))
-        if (sent[id] !== index[id])
+        if (sent[id] !== index[id] && guard())
             await F.setDoc(F.doc(db, 'sync', uid, 'blobs', id), b);
     for (const id of Object.keys(sent))
-        if (!index[id])
+        if (!index[id] && guard())
             await F.deleteDoc(F.doc(db, 'sync', uid, 'blobs', id)).catch(() => { });
     const at = Date.now();
+    guard();
     await F.setDoc(F.doc(db, 'sync', uid), { ...data, blobs: index, v: 1, updatedAt: at, device: DEVICE });
+    guard();
     writeMeta(uid, { fp: fingerprint(), at, blobs: index });
     set({ lastAt: at, error: '' });
 }
@@ -13582,27 +13565,37 @@ async function reconcile(remote) {
         again = true;
         return;
     }
+    const epoch = session;
+    const guard = () => {
+        if (session !== epoch || uid !== uidNow)
+            throw new Error('Аккаунт изменился');
+        return true;
+    };
     busy = true;
     try {
         const m = readMeta(uid);
         const R = remote !== undefined ? remote : await F.getDoc(F.doc(db, 'sync', uid)).then(s => (s.exists() ? s.data() : null));
+        guard();
         const dirty = fingerprint() !== m.fp;
         const remoteNew = R && R.updatedAt && R.updatedAt !== m.at && R.device !== DEVICE;
         if (!R)
-            await push(uid, payload());
+            await push(uid, payload(), guard);
         else if (remoteNew && !dirty) {
-            await applyRemote(R, uid);
+            await applyRemote(R, uid, guard);
+            guard();
             writeMeta(uid, { fp: fingerprint(), at: R.updatedAt, blobs: R.blobs || {} });
             set({ lastAt: R.updatedAt, error: '' });
         }
         else if (remoteNew && dirty) {
-            await applyRemote({ ...merge(payload(), R, !m.fp), blobs: { ...(R.blobs || {}), ...blobIndex(localBlobs()) } }, uid);
-            await push(uid, payload());
+            await applyRemote({ ...merge(payload(), R, !m.fp), blobs: { ...(R.blobs || {}), ...blobIndex(localBlobs()) } }, uid, guard);
+            await push(uid, payload(), guard);
         }
         else if (dirty)
-            await push(uid, payload());
+            await push(uid, payload(), guard);
     }
     catch (e) {
+        if (epoch !== session)
+            return;
         const code = String(e && (e.code || e.message) || e);
         set({ error: /permission-denied|insufficient permissions/i.test(code)
                 ? 'Firebase не пускает к данным синхронизации: опубликуйте новые правила Firestore (файл AUTH-SETUP.md в репозитории).'
@@ -13633,6 +13626,7 @@ async function loadFirebase() {
     return true;
 }
 function onUser(user) {
+    const epoch = ++session;
     if (unsub) {
         unsub();
         unsub = null;
@@ -13648,7 +13642,7 @@ function onUser(user) {
     reconcile();
     // изменения с другого устройства приходят сразу
     unsub = F.onSnapshot(F.doc(db, 'sync', user.uid), s => {
-        if (!applying && s.exists() && s.data().device !== DEVICE)
+        if (epoch === session && !applying && s.exists() && s.data().device !== DEVICE)
             reconcile(s.data());
     }, () => { });
     // свои изменения отправляем раз в несколько секунд, если что-то поменялось
@@ -13659,7 +13653,7 @@ function onUser(user) {
     // ник, занятый на сайте, — в профиль
     F.getDoc(F.doc(db, 'users', user.uid)).then(s => {
         const n = s.exists() && s.data().username;
-        if (n && state_js_1.state.profile.username !== n) {
+        if (epoch === session && typeof n === "string" && n && state_js_1.state.profile.username !== n) {
             state_js_1.state.profile.username = n;
             (0, state_js_1.save)();
             (0, state_js_1.emit)('settings', 'profile');
@@ -13702,7 +13696,10 @@ async function cloudLyricsGet(key) {
     if (!(0, exports.cloudReady)())
         return undefined; // не вошли — спрашивать негде
     try {
+        const epoch = session;
         const s = await F.getDoc(F.doc(db, 'sync', uidNow, 'blobs', lyDoc(key)));
+        if (epoch !== session)
+            return undefined;
         const d = s.exists() ? s.data() : null;
         return d && d.kind === 'ly' && d.key === key ? JSON.parse(d.data) : null;
     }
@@ -13883,9 +13880,10 @@ function openTrackInfo(id) {
                     const res = await mbSearch(title, artist);
                     $('#ti-status').textContent = res.length ? 'Выберите подходящий вариант:' : 'Ничего не найдено — попробуйте изменить название или артиста.';
                     $('#ti-results').innerHTML = res.map((r, i) => `<button class="ti-res" data-i="${i}">
-              <span class="ti-cov">${r.releaseId ? `<img src="${CAA}/${r.releaseId}/front-250" alt="" loading="lazy" onerror="this.remove()">` : ''}${(0, icons_js_1.icon)('disc')}</span>
+              <span class="ti-cov">${r.releaseId ? `<img src="${CAA}/${(0, util_js_1.esc)(r.releaseId)}/front-250" alt="" loading="lazy">` : ''}${(0, icons_js_1.icon)('disc')}</span>
               <span class="ti-txt"><b>${(0, util_js_1.esc)(r.title)}</b><span>${(0, util_js_1.esc)(r.artist)}${r.album ? ' · ' + (0, util_js_1.esc)(r.album) : ''}${r.year ? ' · ' + r.year : ''}</span></span>
               <span class="ti-len">${r.length ? (0, util_js_1.fmtTime)(r.length) : ''}</span></button>`).join('');
+                    $('#ti-results').querySelectorAll('img').forEach(img => img.onerror = () => img.remove());
                     $('#ti-results').onclick = e => {
                         const b = e.target.closest('.ti-res');
                         if (!b)
@@ -15166,6 +15164,39 @@ function pickImage(w = 600, h = 600) {
 
 };
 defs["util.js"]=function(module,exports,require){"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SESSION_SEED = exports.extOf = exports.stripExt = exports.baseName = exports.uid = exports.clamp = exports.enc = exports.esc = exports.$$ = exports.$ = void 0;
 exports.fmtTime = fmtTime;
@@ -15177,7 +15208,7 @@ exports.debounce = debounce;
 exports.shuffleArray = shuffleArray;
 exports.seededShuffle = seededShuffle;
 exports.stripSource = stripSource;
-const i18n = require("./i18n.js");
+const i18n = __importStar(require("./i18n.js"));
 const $ = (s, r = document) => r.querySelector(s);
 exports.$ = $;
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -16452,6 +16483,66 @@ function alignText(text, dur, a) {
         l.words.forEach((w, k) => { const o = rate.filter((_, j) => j !== k).sort((x, y) => x - y), med = o[Math.floor(o.length / 2)] || rate[k]; w.held = w.b - w.t >= 0.8 && rate[k] > 2.2 * Math.max(0.12, med); });
     });
     return lines;
+}
+
+};
+defs["widget.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.widgetScript = void 0;
+exports.widget = widget;
+// Keep third-party scripts in an opaque origin. The build hashes this fixed script.
+exports.widgetScript = `(() => {
+  if (self === parent || self.origin !== 'null') return;
+  const {url,token,mode} = document.currentScript.dataset;
+  const send = value => parent.postMessage({token,value}, '*');
+  const sc = document.createElement('script');
+  sc.referrerPolicy = 'no-referrer';
+  sc.onerror = () => send(null);
+  if (mode === 'lyrics') {
+    let captured = '';
+    document.write = (...parts) => { if (captured.length < 500000) captured += parts.join(''); };
+    sc.onload = () => setTimeout(() => {
+      const body = document.querySelector('.rg_embed_body');
+      send((captured || (body ? '<div class="rg_embed_body">' + body.innerHTML + '</div><div class="rg_embed_footer"></div>' : '')).slice(0,500000));
+    },150);
+  } else {
+    window.puroResponse = data => send(data);
+  }
+  sc.src = url;
+  document.body.appendChild(sc);
+})();`;
+function widget(url, mode, timeout, signal) {
+    return new Promise(resolve => {
+        if (signal?.aborted)
+            return resolve(null);
+        const frame = document.createElement('iframe');
+        frame.hidden = true;
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.referrerPolicy = 'no-referrer';
+        const token = crypto.getRandomValues(new Uint32Array(4)).join('-');
+        const finish = value => {
+            clearTimeout(timer);
+            removeEventListener('message', receive);
+            signal?.removeEventListener('abort', cancel);
+            frame.remove();
+            resolve(value);
+        };
+        const receive = event => {
+            if (event.source === frame.contentWindow && event.origin === 'null' && event.data?.token === token)
+                finish(event.data.value);
+        };
+        const cancel = () => finish(null);
+        const timer = setTimeout(cancel, timeout);
+        addEventListener('message', receive);
+        signal?.addEventListener('abort', cancel, { once: true });
+        const script = document.createElement('script');
+        Object.assign(script.dataset, { url, token, mode });
+        script.textContent = exports.widgetScript;
+        const id = mode === 'lyrics' && url.match(/songs\/(\d+)/)?.[1];
+        const link = id ? `<div id="rg_embed_link_${id}" class="rg_embed_link" data-song-id="${id}"></div>` : '';
+        frame.srcdoc = '<!doctype html><body>' + link + script.outerHTML;
+        document.body.appendChild(frame);
+    });
 }
 
 };

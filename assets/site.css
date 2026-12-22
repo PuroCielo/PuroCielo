@@ -259,17 +259,25 @@ html.theme-collapse::view-transition-new(root) { z-index: 1; clip-path: none; }
 
 /* Press feedback shared by the download buttons and account controls. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button) {
-    -webkit-tap-highlight-color: transparent;
-    transition: scale .44s cubic-bezier(.18,1.95,.32,1), background-color .18s,
-                color .18s, transform .18s, opacity .18s;
+  .spring-control {
+    position:relative;
+    -webkit-tap-highlight-color:transparent;
+    scale:var(--sx,1) var(--sy,1);
+    translate:var(--tx,0px) var(--ty,0px);
+    transition:background-color .18s,color .18s,opacity .18s;
   }
-  :is(.btn, .icon-button, .nav-links a, .linkbtn, .soc button, .tabs button, .lang button):not(:disabled):active {
-    scale: .935;
-    transition-duration: 75ms;
-    transition-timing-function: ease-out;
+  .spring-control::after {
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background:radial-gradient(circle at var(--px,50%) var(--py,50%),rgba(255,255,255,.42),transparent 65%);
+    opacity:var(--glint,0);
   }
-  .icon-button:not(:disabled):active { scale: .84; }
+  .spring-control.btn,.spring-control.icon-button,.soc .spring-control {
+    box-shadow:inset 0 .65px 0 #ffffff66,inset 0 -1px 2px #0000000d;
+    letter-spacing:-.02em;border-radius:999px;
+  }
+  .spring-control.engaged {z-index:2}
+  .spring-control.engaged.btn {transform:none}
+  .nav-links .spring-control {border-radius:8px}
   @supports selector(:has(> button.on)) {
     .lang, .tabs { position: relative; isolation: isolate; }
     .lang button { flex: 1 0 0; }
@@ -290,3 +298,4 @@ html.theme-collapse::view-transition-new(root) { z-index: 1; clip-path: none; }
     .lang button.on, .tabs button.on { background: transparent; }
   }
 }
+a.spring-control { -webkit-user-drag: none; }

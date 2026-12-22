@@ -80,11 +80,19 @@ const human = e => ERR[e && e.code] || (e && e.message === 'taken' ? 'Этот �
   async function refreshMe(u) {
     let nick = '';
     try { const d = await F.getDoc(F.doc(db, 'users', u.uid)); nick = d.exists() ? d.data().username : ''; } catch { /* ignore */ }
+    if (a.currentUser?.uid !== u.uid) return;
     $('#me-nick').textContent = nick ? '@' + nick : ''; $('#claim-box').hidden = !!nick;
   }
   A.onAuthStateChanged(a, u => {
     $('#auth-form-box').hidden = !!u; $('#auth-me').hidden = !u; $('#nav-login').textContent = u ? (u.displayName || u.email || 'Профиль') : 'Войти';
-    if (u) { refreshMe(u); $('#me-name').textContent = u.displayName || 'Слушатель'; $('#me-mail').textContent = u.email || ''; const ph = $('#me-photo'); if (u.photoURL) { ph.src = u.photoURL; ph.hidden = false; } else ph.hidden = true; }
+    $('#auth-pass').value = '';
+    $('#me-nick').textContent = '';
+    $('#claim-box').hidden = true;
+    if (!u) {
+      $('#me-name').textContent = $('#me-mail').textContent = '';
+      $('#me-photo').removeAttribute('src');
+    }
+    if (u) { refreshMe(u); $('#me-name').textContent = u.displayName || 'Слушатель'; $('#me-mail').textContent = u.email || ''; const ph = $('#me-photo'); if (/^https:\/\//i.test(u.photoURL || "")) { ph.referrerPolicy="no-referrer"; ph.src = u.photoURL; ph.hidden = false; } else ph.hidden = true; }
   });
   busy(false);
 })();
