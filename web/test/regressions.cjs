@@ -92,6 +92,48 @@ const server = http.createServer((req, res) => {
       assert.equal(await p.locator('#dl-win').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
       assert.equal(await p.locator('.lang').evaluate(el=>getComputedStyle(el,'::before').content),'none');
     });
+    await check('email registration opens from empty login and submits only once',async ctx=>{
+      const p=await ctx.newPage();
+      p.setDefaultTimeout(5000);
+      await p.setViewportSize({width:360,height:720});
+      await p.addInitScript(()=>{
+        window.calls=[];
+        window.__puroFirebase=[{initializeApp:()=>({})},{
+          getAuth:()=>({}),onAuthStateChanged:()=>{},
+          createUserWithEmailAndPassword:(_,mail)=>{
+            calls.push(['create',mail]);
+            return new Promise((resolve,reject)=>{window.finish=()=>reject({code:'auth/email-already-in-use'});});
+          },
+          signInWithEmailAndPassword:async(_,mail)=>calls.push(['login',mail])
+        },{getFirestore:()=>({})}];
+      });
+      await p.goto(base+'/app/#/profile');
+      await p.locator('[data-action=sync-email]').click();
+      const dialog=p.getByRole('dialog'), mail=p.locator('#em-mail'), pass=p.locator('#em-pass');
+      const action=name=>dialog.getByRole('button',{name,exact:true});
+      await action('Создать').click();
+      assert.equal(await dialog.locator('h2').innerText(),'Создание аккаунта Puro Cielo');
+      await action('Создать аккаунт').click();
+      assert.equal(await p.locator('#em-err').innerText(),'Введите почту');
+      await mail.fill('test@example.com');
+      await pass.fill('123');
+      await pass.press('Enter');
+      assert.match(await p.locator('#em-err').innerText(),/6/);
+      assert.deepEqual(await p.evaluate(()=>calls),[]);
+      await pass.fill('test-only');
+      await action('Создать аккаунт').click();
+      await p.waitForFunction(()=>window.finish!==undefined);
+      assert(await dialog.locator('[data-act="1"]').isDisabled());
+      await p.evaluate(()=>finish());
+      await p.locator('#em-err').waitFor();
+      assert.match(await p.locator('#em-err').innerText(),/зарегистрирована/);
+      await action('Ко входу').click();
+      assert.equal(await mail.inputValue(),'test@example.com');
+      await pass.fill('test-only');
+      await pass.press('Enter');
+      await dialog.waitFor({state:'hidden'});
+      assert.deepEqual(await p.evaluate(()=>calls),[['create','test@example.com'],['login','test@example.com']]);
+    });
     await check('glass navigation follows touch, resize and reduced motion',async ctx=>{
       const p=await ctx.newPage();
       p.setDefaultTimeout(6000);

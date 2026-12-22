@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru" data-theme="dark">
-<head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'none'; script-src-attr 'none'; script-src 'sha256-yJJZVB2EeLSsnLGUib4ylb4CyaUI61eCz2YE0oKLFeU=' 'sha256-1ZPSAFMG56u6bS9yHLJ7+qP4rXTrIHHLcBjjo3PDHA4=' 'strict-dynamic'"><meta name="referrer" content="no-referrer">
+<head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'none'; script-src-attr 'none'; script-src 'sha256-aKUQgqfFy1MOvQeRKRfL7f8sGawSEph4qeL+w4nyNZU=' 'sha256-1ZPSAFMG56u6bS9yHLJ7+qP4rXTrIHHLcBjjo3PDHA4=' 'strict-dynamic'"><meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Puro Cielo — музыкальный плеер</title>
@@ -2426,27 +2426,78 @@ document.addEventListener('input', e => {
 });
 // ---------- вход по почте для синхронизации ----------
 function emailSignIn() {
-    (0, ui_js_1.openModal)({
+    let create = false, busy = false;
+    const api = (0, ui_js_1.openModal)({
         title: 'Вход в аккаунт Puro Cielo',
-        html: `<div class="sm-form"><label class="sm-field wide"><span>Почта</span><input class="input" type="email" id="em-mail" autocomplete="email"></label>
-      <label class="sm-field wide"><span>Пароль</span><input class="input" type="password" id="em-pass" autocomplete="current-password"></label>
-      <p class="ti-note wide">Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».</p><p class="acc-err wide" id="em-err"></p></div>`,
+        html: `<div class="sm-form"><label class="sm-field wide"><span>Почта</span><input class="input" type="email" id="em-mail" autocomplete="email" required aria-describedby="em-err"></label>
+      <label class="sm-field wide"><span>Пароль</span><input class="input" type="password" id="em-pass" autocomplete="current-password" required aria-describedby="em-err"></label>
+      <p class="ti-note wide">Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».</p><p class="acc-err wide" id="em-err" role="alert"></p></div>`,
         actions: [
-            { label: 'Создать', keep: true, onClick: api => go(api, true) },
-            { label: 'Войти', primary: true, keep: true, onClick: api => go(api, false) },
+            { label: 'Создать', keep: true, onClick: switchMode },
+            { label: 'Войти', primary: true, keep: true, onClick: submit },
         ],
     });
-    async function go(api, create) {
-        const mail = api.el.querySelector('#em-mail').value.trim(), pass = api.el.querySelector('#em-pass').value;
-        if (!mail || !pass)
+    const dialog = api.el.querySelector('.modal');
+    const mail = dialog.querySelector('#em-mail'), pass = dialog.querySelector('#em-pass');
+    const error = dialog.querySelector('#em-err');
+    const [toggle, confirm] = dialog.querySelectorAll('[data-act]');
+    function updateButtons() {
+        toggle.disabled = confirm.disabled = mail.readOnly = pass.readOnly = busy;
+        confirm.textContent = busy ? (create ? 'Создаём…' : 'Входим…') : (create ? 'Создать аккаунт' : 'Войти');
+    }
+    function switchMode() {
+        if (busy)
             return;
-        api.el.querySelector('#em-err').textContent = '';
-        if (await (0, sync_js_1.signInEmail)(mail, pass, create)) {
+        create = !create;
+        const title = create ? 'Создание аккаунта Puro Cielo' : 'Вход в аккаунт Puro Cielo';
+        dialog.setAttribute('aria-label', title);
+        dialog.querySelector('h2').textContent = title;
+        dialog.querySelector('.ti-note').textContent = create
+            ? 'Введите почту и придумайте пароль из 6 или более символов.'
+            : 'Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».';
+        toggle.textContent = create ? 'Ко входу' : 'Создать';
+        pass.autocomplete = create ? 'new-password' : 'current-password';
+        error.textContent = '';
+        updateButtons();
+        (mail.value.trim() ? pass : mail).focus();
+    }
+    function invalid(field, message) {
+        error.textContent = message;
+        field.focus();
+    }
+    async function submit() {
+        if (busy)
+            return;
+        const email = mail.value.trim();
+        if (!email)
+            return invalid(mail, 'Введите почту');
+        if (!mail.validity.valid)
+            return invalid(mail, 'Неверный адрес почты');
+        if (!pass.value)
+            return invalid(pass, 'Введите пароль');
+        if (create && pass.value.length < 6)
+            return invalid(pass, 'Пароль слишком короткий (нужно от 6 символов)');
+        error.textContent = '';
+        busy = true;
+        updateButtons();
+        if (await (0, sync_js_1.signInEmail)(email, pass.value, create)) {
             api.close();
-            (0, ui_js_1.toast)('Вы вошли — синхронизация включена');
+            (0, ui_js_1.toast)(create ? 'Аккаунт создан' : 'Вы вошли — синхронизация включена');
         }
-        else
-            api.el.querySelector('#em-err').textContent = sync_js_1.sync.error;
+        else {
+            busy = false;
+            updateButtons();
+            error.textContent = sync_js_1.sync.error;
+        }
+    }
+    for (const field of [mail, pass]) {
+        field.addEventListener('input', () => { error.textContent = ''; });
+        field.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.isComposing && !e.repeat) {
+                e.preventDefault();
+                submit();
+            }
+        });
     }
 }
 (0, state_js_1.on)('sync', () => {
@@ -4050,7 +4101,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.23.2', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.23.3', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -4491,6 +4542,12 @@ const D = {
     'Аккаунт': 'Account', 'Синхронизация между устройствами': 'Sync between devices', 'Войти по почте': 'Sign in with email', 'Выйти': 'Sign out', 'Сейчас': 'Now',
     'Войдите тем же аккаунтом, что на сайте, — лайки, плейлисты, прослушивания, обложки, точные тексты песен и настройки станут общими для телефона и компьютера. Музыка остаётся на каждом устройстве.': 'Sign in with the same account as on the website — likes, playlists, plays, covers, exact lyrics and settings become shared between your phone and computer. Music stays on each device.',
     'Вход в аккаунт Puro Cielo': 'Sign in to Puro Cielo', 'Почта': 'Email', 'Пароль': 'Password', 'Войти': 'Sign in',
+    'Создание аккаунта Puro Cielo': 'Create a Puro Cielo account',
+    'Введите почту и придумайте пароль из 6 или более символов.': 'Enter your email and choose a password with at least 6 characters.',
+    'Создать аккаунт': 'Create account', 'Ко входу': 'Back to sign in',
+    'Создаём…': 'Creating…', 'Входим…': 'Signing in…',
+    'Введите почту': 'Enter your email', 'Введите пароль': 'Enter your password',
+    'Аккаунт создан': 'Account created',
     'Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».': 'The same account as on the Puro Cielo website. No account yet? Press “Create”.',
     'Вы вошли — синхронизация включена': 'Signed in — sync is on', 'Синхронизирую…': 'Syncing…', 'Аккаунт Puro Cielo': 'Puro Cielo account',
     'Неверная почта или пароль': 'Wrong email or password', 'Такого аккаунта нет': 'No such account', 'Эта почта уже зарегистрирована — войдите': 'This email is already registered — sign in',
@@ -7574,7 +7631,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.2/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.3/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -8483,7 +8540,7 @@ async function checkAppUpdate(silent = false) {
         sessionStorage.setItem('puro-update-notice', result.version);
         const ready = !!result.ready && !!window.PuroDesktop;
         const message = ready ? 'Обновление скачано и проверено. Плеер перезапустится, музыка и настройки сохранятся.' : 'После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.';
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.2. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.3. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: ready ? 'Обновить и перезапустить' : 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -16241,7 +16298,7 @@ function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.2. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.2. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.3. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.3. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
       </div>`

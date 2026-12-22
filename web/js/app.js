@@ -843,27 +843,71 @@ document.addEventListener('input', e => {
 });
 // ---------- вход по почте для синхронизации ----------
 function emailSignIn() {
-    openModal({
+    let create = false, busy = false;
+    const api = openModal({
         title: 'Вход в аккаунт Puro Cielo',
-        html: `<div class="sm-form"><label class="sm-field wide"><span>Почта</span><input class="input" type="email" id="em-mail" autocomplete="email"></label>
-      <label class="sm-field wide"><span>Пароль</span><input class="input" type="password" id="em-pass" autocomplete="current-password"></label>
-      <p class="ti-note wide">Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».</p><p class="acc-err wide" id="em-err"></p></div>`,
+        html: `<div class="sm-form"><label class="sm-field wide"><span>Почта</span><input class="input" type="email" id="em-mail" autocomplete="email" required aria-describedby="em-err"></label>
+      <label class="sm-field wide"><span>Пароль</span><input class="input" type="password" id="em-pass" autocomplete="current-password" required aria-describedby="em-err"></label>
+      <p class="ti-note wide">Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».</p><p class="acc-err wide" id="em-err" role="alert"></p></div>`,
         actions: [
-            { label: 'Создать', keep: true, onClick: api => go(api, true) },
-            { label: 'Войти', primary: true, keep: true, onClick: api => go(api, false) },
+            { label: 'Создать', keep: true, onClick: switchMode },
+            { label: 'Войти', primary: true, keep: true, onClick: submit },
         ],
     });
-    async function go(api, create) {
-        const mail = api.el.querySelector('#em-mail').value.trim(), pass = api.el.querySelector('#em-pass').value;
-        if (!mail || !pass)
-            return;
-        api.el.querySelector('#em-err').textContent = '';
-        if (await signInEmail(mail, pass, create)) {
+    const dialog = api.el.querySelector('.modal');
+    const mail = dialog.querySelector('#em-mail'), pass = dialog.querySelector('#em-pass');
+    const error = dialog.querySelector('#em-err');
+    const [toggle, confirm] = dialog.querySelectorAll('[data-act]');
+    function updateButtons() {
+        toggle.disabled = confirm.disabled = mail.readOnly = pass.readOnly = busy;
+        confirm.textContent = busy ? (create ? 'Создаём…' : 'Входим…') : (create ? 'Создать аккаунт' : 'Войти');
+    }
+    function switchMode() {
+        if (busy) return;
+        create = !create;
+        const title = create ? 'Создание аккаунта Puro Cielo' : 'Вход в аккаунт Puro Cielo';
+        dialog.setAttribute('aria-label', title);
+        dialog.querySelector('h2').textContent = title;
+        dialog.querySelector('.ti-note').textContent = create
+            ? 'Введите почту и придумайте пароль из 6 или более символов.'
+            : 'Тот же аккаунт, что на сайте Puro Cielo. Нет аккаунта — нажмите «Создать».';
+        toggle.textContent = create ? 'Ко входу' : 'Создать';
+        pass.autocomplete = create ? 'new-password' : 'current-password';
+        error.textContent = '';
+        updateButtons();
+        (mail.value.trim() ? pass : mail).focus();
+    }
+    function invalid(field, message) {
+        error.textContent = message;
+        field.focus();
+    }
+    async function submit() {
+        if (busy) return;
+        const email = mail.value.trim();
+        if (!email) return invalid(mail, 'Введите почту');
+        if (!mail.validity.valid) return invalid(mail, 'Неверный адрес почты');
+        if (!pass.value) return invalid(pass, 'Введите пароль');
+        if (create && pass.value.length < 6) return invalid(pass, 'Пароль слишком короткий (нужно от 6 символов)');
+        error.textContent = '';
+        busy = true;
+        updateButtons();
+        if (await signInEmail(email, pass.value, create)) {
             api.close();
-            toast('Вы вошли — синхронизация включена');
+            toast(create ? 'Аккаунт создан' : 'Вы вошли — синхронизация включена');
+        } else {
+            busy = false;
+            updateButtons();
+            error.textContent = sync.error;
         }
-        else
-            api.el.querySelector('#em-err').textContent = sync.error;
+    }
+    for (const field of [mail, pass]) {
+        field.addEventListener('input', () => { error.textContent = ''; });
+        field.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.isComposing && !e.repeat) {
+                e.preventDefault();
+                submit();
+            }
+        });
     }
 }
 on('sync', () => { renderSideProfile(); if (['settings','profile','home'].includes(route().name))
