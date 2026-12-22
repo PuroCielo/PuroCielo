@@ -96,16 +96,20 @@ const server = http.createServer((req, res) => {
       const p=await ctx.newPage();
       p.setDefaultTimeout(5000);
       await p.setViewportSize({width:360,height:720});
-      await p.addInitScript(()=>{
-        window.calls=[];
-        window.__puroFirebase=[{initializeApp:()=>({})},{
-          getAuth:()=>({}),onAuthStateChanged:()=>{},
-          createUserWithEmailAndPassword:(_,mail)=>{
-            calls.push(['create',mail]);
-            return new Promise((resolve,reject)=>{window.finish=()=>reject({code:'auth/email-already-in-use'});});
-          },
-          signInWithEmailAndPassword:async(_,mail)=>calls.push(['login',mail])
-        },{getFirestore:()=>({})}];
+      await p.addInitScript(()=>{ window.calls=[]; });
+      // Exercise module loading under the production CSP, intercepting only the SDK files.
+      await p.route('https://www.gstatic.com/firebasejs/**',r=>{
+        const body=r.request().url().endsWith('/firebase-app.js') ? 'export const initializeApp=()=>({});'
+          : r.request().url().endsWith('/firebase-firestore.js') ? 'export const getFirestore=()=>({});'
+          : `
+            export const getAuth=()=>({}),onAuthStateChanged=()=>{};
+            export const createUserWithEmailAndPassword=(_,mail)=>{
+              calls.push(['create',mail]);
+              return new Promise((resolve,reject)=>{window.finish=()=>reject({code:'auth/email-already-in-use'});});
+            };
+            export const signInWithEmailAndPassword=async(_,mail)=>calls.push(['login',mail]);
+          `;
+        return r.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body});
       });
       await p.goto(base+'/app/#/profile');
       await p.locator('[data-action=sync-email]').click();

@@ -1,4 +1,4 @@
-const V = 'puro-web-1.23.3-2b68a976da12', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const V = 'puro-web-1.23.3-5de09dfc2049', FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
     const cache = await caches.open(V);
     await cache.addAll(FILES.map(path => new Request(new URL(path,self.registration.scope),{cache:'reload'})));

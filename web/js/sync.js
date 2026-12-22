@@ -13,7 +13,30 @@ import { kvSet } from './db.js';
 //             sync/{uid}/blobs/{docId}   — по одной картинке: { kind: 'ct'|'ca'|'avatar'|'banner', key, data }
 //             sync/{uid}/blobs/ly_…      — по одному точному тексту песни: { kind: 'ly', key, data: JSON }
 const FB = '10.12.2', G = `https://www.gstatic.com/firebasejs/${FB}`;
-const importUrl = u => import(u);
+// Chromium blocks import() from the parser-inserted bundle under strict-dynamic.
+// A non-parser-inserted module keeps the same policy and loads only these fixed URLs.
+let sdk;
+function firebaseModules() {
+    if (!sdk) sdk = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.id = 'puro-firebase-loader';
+        script.textContent = `
+            import * as app from "${G}/firebase-app.js";
+            import * as auth from "${G}/firebase-auth.js";
+            import * as store from "${G}/firebase-firestore.js";
+            document.getElementById('puro-firebase-loader')?.ready([app, auth, store]);
+        `;
+        script.ready = modules => { script.remove(); resolve(modules); };
+        script.onerror = () => {
+            script.remove();
+            sdk = null;
+            reject(new Error('Не удалось загрузить сервис входа. Проверьте подключение к интернету.'));
+        };
+        document.head.appendChild(script);
+    });
+    return sdk;
+}
 const DEVICE = (() => { try {
     let d = localStorage.getItem('puro-device');
     if (!d)
@@ -283,7 +306,8 @@ async function loadFirebase() {
     if (!firebaseConfig.apiKey)
         return false;
     const mock = typeof window !== 'undefined' && window.__puroFirebase; // для проверок
-    const [app, au, fs] = mock ? mock : await Promise.all([importUrl(`${G}/firebase-app.js`), importUrl(`${G}/firebase-auth.js`), importUrl(`${G}/firebase-firestore.js`)]);
+    const [app, au, fs] = mock || await firebaseModules();
+    if (F) return true;
     const a = app.initializeApp(firebaseConfig, 'puro-player');
     A = au;
     F = fs;
