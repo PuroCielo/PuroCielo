@@ -1158,14 +1158,6 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 /* Press feedback uses scale independently of positioning and hover transforms. */
 .settings-page .seg {position:relative}
 @media (prefers-reduced-motion:no-preference) {
-  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.palette-grid button,.news-link) {
-    transition:scale .44s cubic-bezier(.18,1.95,.32,1), background-color .2s, color .2s, box-shadow .22s, opacity .18s, transform .2s var(--ease);
-  }
-  :root:not(.no-anim) :is(.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.palette-grid button,.news-link):not(:disabled):active {
-    scale:.935;transition-duration:75ms;transition-timing-function:ease-out;
-  }
-  :root:not(.no-anim) :is(.icon-btn,.play-btn):not(:disabled):active {scale:.84}
-  :root:not(.no-anim) :is(.pref-grid a,.news-link):active {scale:.98;background-color:var(--accent-soft)}
   :root:not(.no-anim) .switch i {border-radius:24px;transition:width .22s,transform .32s var(--motion-soft),background .25s}
   :root:not(.no-anim) .switch:active i {width:29px;transition-duration:95ms}
   :root:not(.no-anim) .switch.on:active i {transform:translateX(15px)}
@@ -1217,3 +1209,38 @@ html.player-theme-collapse::view-transition-new(root) { z-index: 1; clip-path: n
 @media (prefers-reduced-motion:reduce) {
   .ly.active.wordsync .w.cur.held,.ly.active .dots i {animation:none}
 }
+
+/* Independent scale and translate preserve each control's own transform. */
+a:is(.side-link,.news-link), #tabbar a, .pref-grid a { -webkit-user-drag:none }
+.spring-relative { position:relative }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not(.no-anim) .spring-active {
+    scale:var(--press-sx,1) var(--press-sy,1);
+    translate:var(--press-tx,0px) var(--press-ty,0px);
+    transition-property:background-color,color,opacity,box-shadow;
+  }
+  .spring-active::after {
+    content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+    background:radial-gradient(circle at var(--press-px) var(--press-py),#fff7,transparent 65%);
+    opacity:var(--press-glint,0);
+  }
+}
+#side-nav { position:relative; isolation:isolate }
+#tabbar { isolation:isolate; overflow:hidden }
+#tabbar a { min-width:0; border-radius:28px; color:var(--text-2) }
+#tabbar a.active { color:var(--accent-fg) }
+#side-nav .side-link.active { background:transparent; color:var(--text) }
+#side-nav .side-link.active .ic { color:var(--accent-fg) }
+.nav-glass {
+  position:absolute; top:0; left:0; z-index:-1; pointer-events:none;
+  border-radius:28px; background-color:var(--accent-soft);
+  background-image:linear-gradient(112deg,transparent 32%,#fff1 43%,#fff5 50%,#fff1 57%,transparent 68%),
+    radial-gradient(ellipse at 18% 0%,#fff3,transparent 50%),
+    radial-gradient(ellipse at 88% 110%,var(--accent-soft),transparent 65%);
+  background-size:320% 100%,100% 100%,100% 100%; background-position:100% 50%;
+  border:1px solid #ffffff30;
+  box-shadow:inset 0 1px 1px #ffffff57,inset 0 -1px 2px #ffffff24,0 2px 6px #0001;
+  backdrop-filter:blur(12px) saturate(155%);
+}
+#side-nav .nav-glass { border-radius:14px }
+#side-nav .side-link.active:hover { transform:none }

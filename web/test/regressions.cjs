@@ -92,6 +92,35 @@ const server = http.createServer((req, res) => {
       assert.equal(await p.locator('#dl-win').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
       assert.equal(await p.locator('.lang').evaluate(el=>getComputedStyle(el,'::before').content),'none');
     });
+    await check('glass navigation follows touch, resize and reduced motion',async ctx=>{
+      const p=await ctx.newPage();
+      p.setDefaultTimeout(6000);
+      await p.setViewportSize({width:375,height:760});
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await p.goto(base+'/app/#/home');
+      const bubble=p.locator('#tabbar .nav-glass');
+      await bubble.waitFor();
+      const aligned=nav=>p.waitForFunction(id=>{
+        const glass=document.querySelector(id+' .nav-glass');
+        const tab=document.querySelector(id+' [aria-current=page]');
+        if(!glass||!tab||glass.getAnimations().length)return false;
+        const a=glass.getBoundingClientRect(),b=tab.getBoundingClientRect();
+        return Math.abs(a.x+a.width/2-b.x-b.width/2)<2 && Math.abs(a.y+a.height/2-b.y-b.height/2)<2;
+      },nav);
+      await aligned('#tabbar');
+      await p.locator('[data-tab=profile]').click();
+      await p.waitForFunction(()=>document.querySelector('#tabbar .nav-glass')?.getAnimations().length);
+      await p.locator('[data-tab=library]').click();
+      await p.locator('[data-tab=library].active').waitFor();
+      await aligned('#tabbar');
+      await p.setViewportSize({width:1200,height:840});
+      await aligned('#side-nav');
+      await p.emulateMedia({reducedMotion:'reduce'});
+      await p.locator('#side-nav [data-route=home]').click();
+      await p.locator('#side-nav [data-route=home].active').waitFor();
+      assert.equal(await p.locator('#side-nav .nav-glass').evaluate(el=>el.getAnimations().length),0);
+      await aligned('#side-nav');
+    });
     await check('button feedback, sliding choices and reduced motion',async ctx=>{
       ctx.setDefaultTimeout(7500);
       const p=await ctx.newPage();
@@ -99,7 +128,7 @@ const server = http.createServer((req, res) => {
       await p.goto(base+'/app/#/settings');
       const card=p.locator('.pref-grid a').first();
       await card.hover();await p.mouse.down();
-      await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.pref-grid a')).scale)<1);
+      await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.pref-grid a')).scale)>1.01);
       await p.evaluate(()=>{addEventListener('hashchange',()=>{window.settingsOpened=true},{once:true})});
       await p.mouse.up();
       await p.waitForFunction(()=>window.settingsOpened);

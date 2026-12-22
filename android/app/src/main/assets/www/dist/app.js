@@ -110,6 +110,7 @@ function trackMenu(anchor, id, { pid, np, extra = [] } = {}) {
 };
 defs["app.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const controls_js_1 = require("./controls.js");
 const local_files_js_1 = require("./local-files.js");
 const soundcloud_login_js_1 = require("./soundcloud-login.js");
 const music_accounts_js_1 = require("./music-accounts.js");
@@ -275,7 +276,7 @@ function render({ keepScroll = false, restore = null } = {}) {
         scrollTo(0, y);
     const key = routeKey(r);
     (0, util_js_1.$$)('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key));
-    (0, util_js_1.$$)('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'lists' ? key === 'library/playlists' : key.startsWith(a.dataset.tab)));
+    (0, controls_js_1.updateNavigation)(key);
     syncRows();
     syncRails();
     if (!keepScroll)
@@ -2098,6 +2099,169 @@ function openConnect() {
 }
 
 };
+defs["controls.js"]=function(module,exports,require){"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.updateNavigation = updateNavigation;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const disabled = () => reduced.matches || document.documentElement.classList.contains('no-anim');
+// Same damped spring as the download page, delegated for dynamically rendered controls.
+(() => {
+    const selector = '.btn,.icon-btn,.play-btn,.chip,.menu-item,.side-link,#tabbar a,.pref-grid a,.palette-grid button,.news-link';
+    const props = ['--press-sx', '--press-sy', '--press-tx', '--press-ty', '--press-glint', '--press-px', '--press-py'];
+    const rest = [1, 1, 0, 0, 0];
+    const springs = new Map();
+    let active, raf, previous;
+    function reset(s) {
+        s.el.classList.remove('spring-active', 'spring-relative');
+        props.forEach(p => s.el.style.removeProperty(p));
+        springs.delete(s.el);
+    }
+    function stop() {
+        active = null;
+        springs.forEach(reset);
+        cancelAnimationFrame(raf);
+        raf = 0;
+    }
+    function step(now) {
+        const dt = Math.max(0, Math.min(.032, (now - previous) / 1000));
+        previous = now;
+        let moving = false;
+        for (const s of springs.values()) {
+            if (!s.el.isConnected) {
+                reset(s);
+                continue;
+            }
+            let settled = true;
+            for (let i = 0; i < 5; i++) {
+                const goal = s.goal[i];
+                for (let n = 0; n < 4; n++) {
+                    s.speed[i] += ((goal - s.x[i]) * 420 - s.speed[i] * 24) * dt / 4;
+                    s.x[i] += s.speed[i] * dt / 4;
+                }
+                if (Math.abs(goal - s.x[i]) > .001 || Math.abs(s.speed[i]) > .018)
+                    settled = false;
+                s.el.style.setProperty(props[i], s.x[i].toFixed(4) + (i === 2 || i === 3 ? 'px' : ''));
+            }
+            if (!settled)
+                moving = true;
+            else if (s !== active)
+                reset(s);
+        }
+        raf = moving ? requestAnimationFrame(step) : 0;
+    }
+    function wake() {
+        if (!raf) {
+            previous = performance.now();
+            raf = requestAnimationFrame(step);
+        }
+    }
+    function follow(e) {
+        if (!active || e.pointerId !== active.id)
+            return;
+        const { el, rect: r, x0, y0 } = active;
+        const dx = Math.tanh((e.clientX - x0) / 78), dy = Math.tanh((e.clientY - y0) / 78);
+        const base = 1 + Math.min(.14, 10 / r.width);
+        active.goal = [base + .055 * Math.abs(dx) - .035 * Math.abs(dy), base + .06 * Math.abs(dy) - .07 * Math.abs(dx), dx * 9, dy * 6, .83];
+        const percent = n => Math.min(100, Math.max(0, n * 100)) + '%';
+        el.style.setProperty('--press-px', percent((e.clientX - r.left) / r.width));
+        el.style.setProperty('--press-py', percent((e.clientY - r.top) / r.height));
+        wake();
+    }
+    function release(e) {
+        if (!active || active.id !== e.pointerId)
+            return;
+        // A short tap can finish before the first frame.
+        if (e.type === 'pointerup' && active.x[0] < 1.015) {
+            active.speed[0] = active.speed[1] = (active.goal[0] - 1) * 32;
+            active.speed[4] = 21;
+        }
+        active.goal = rest;
+        active = null;
+        wake();
+    }
+    document.addEventListener('pointerdown', e => {
+        const el = e.target.closest(selector);
+        if (!el || disabled() || !e.isPrimary || e.button !== 0 || el.matches(':disabled,[aria-disabled=true]'))
+            return;
+        if (active)
+            release({ pointerId: active.id });
+        active = springs.get(el) || { el, x: rest.slice(), speed: rest.map(() => 0) };
+        Object.assign(active, { rect: el.getBoundingClientRect(), id: e.pointerId, x0: e.clientX, y0: e.clientY });
+        springs.set(el, active);
+        if (getComputedStyle(el).position === 'static')
+            el.classList.add('spring-relative');
+        el.classList.add('spring-active');
+        follow(e);
+    }, { passive: true });
+    window.addEventListener('pointermove', follow, { passive: true });
+    for (const name of ['pointerup', 'pointercancel'])
+        window.addEventListener(name, release, true);
+    window.addEventListener('blur', stop);
+    window.addEventListener('pagehide', stop);
+    document.addEventListener('visibilitychange', stop);
+    reduced.addEventListener?.('change', stop);
+    new MutationObserver(() => { if (disabled())
+        stop(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+})();
+function placeGlass(nav, animate) {
+    const selected = nav.querySelector('a.active');
+    let glass = nav.querySelector('.nav-glass');
+    if (!selected || !nav.offsetWidth) {
+        glass?.remove();
+        return;
+    }
+    const vertical = nav.id === 'side-nav';
+    const x = selected.offsetLeft + (vertical ? 0 : 4);
+    const y = selected.offsetTop + (vertical ? 0 : 4);
+    const width = selected.offsetWidth - (vertical ? 0 : 8);
+    const height = selected.offsetHeight - (vertical ? 0 : 8);
+    if (!glass) {
+        glass = document.createElement('span');
+        glass.className = 'nav-glass';
+        glass.setAttribute('aria-hidden', 'true');
+        nav.append(glass);
+        animate = false;
+    }
+    const target = 'translate(' + x + 'px, ' + y + 'px)';
+    if (glass.style.transform === target && glass.offsetWidth === width && glass.offsetHeight === height)
+        return;
+    // Read the in-flight position so rapid taps redirect the same bubble.
+    const from = getComputedStyle(glass).transform;
+    glass.getAnimations?.().forEach(a => a.cancel());
+    Object.assign(glass.style, { width: width + 'px', height: height + 'px', transform: target });
+    if (!animate || disabled() || !glass.animate || from === 'none')
+        return;
+    const start = new DOMMatrixReadOnly(from);
+    const shape = (t, k) => 'translate(' + (start.m41 + (x - start.m41) * t) + 'px,' + (start.m42 + (y - start.m42) * t) + 'px) scale(' +
+        (vertical ? 1 - k * .35 : 1 + k) + ',' + (vertical ? 1 + k : 1 - k * .35) + ')';
+    glass.animate([
+        { transform: from, backgroundPosition: '0% 50%', easing: 'ease-in' },
+        { transform: shape(.42, .24), backgroundPosition: '46% 50%', offset: .32, easing: 'ease-out' },
+        { transform: shape(1.014, -.055), backgroundPosition: '95% 50%', offset: .74, easing: 'ease-in-out' },
+        { transform: target, backgroundPosition: '100% 50%' }
+    ], { duration: 420 });
+}
+function updateNavigation(key) {
+    const bar = document.getElementById('tabbar');
+    const tabs = [...bar.querySelectorAll('a')];
+    const exact = key === 'library/playlists' && tabs.some(a => a.dataset.tab === 'lists') ? 'lists' : key.split('/')[0];
+    for (const a of tabs)
+        a.classList.toggle('active', a.dataset.tab === exact);
+    for (const nav of [bar, document.getElementById('side-nav')]) {
+        for (const a of nav.querySelectorAll('a')) {
+            if (a.classList.contains('active'))
+                a.setAttribute('aria-current', 'page');
+            else
+                a.removeAttribute('aria-current');
+        }
+        placeGlass(nav, true);
+    }
+}
+const resize = new ResizeObserver(entries => entries.forEach(entry => placeGlass(entry.target, false)));
+for (const id of ['tabbar', 'side-nav'])
+    resize.observe(document.getElementById(id));
+
+};
 defs["covers-auto.js"]=function(module,exports,require){"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.auto = void 0;
@@ -2510,7 +2674,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.23.0', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.23.2', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -6034,7 +6198,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.0/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.2/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -6943,7 +7107,7 @@ async function checkAppUpdate(silent = false) {
         sessionStorage.setItem('puro-update-notice', result.version);
         const ready = !!result.ready && !!window.PuroDesktop;
         const message = ready ? 'Обновление скачано и проверено. Плеер перезапустится, музыка и настройки сохранятся.' : 'После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.';
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.0. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.2. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: ready ? 'Обновить и перезапустить' : 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -14701,7 +14865,7 @@ function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.0. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.0. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.2. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.2. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
       </div>`

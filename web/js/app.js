@@ -1,3 +1,4 @@
+import { updateNavigation } from './controls.js';
 import { pickLocal, loadDestination, chooseDestination } from './local-files.js';
 import { prepareLogin } from './soundcloud-login.js';
 import { musicAccounts, accountKey, displayedProfile, changeProfile } from './music-accounts.js';
@@ -157,7 +158,7 @@ function render({ keepScroll = false, restore = null } = {}) {
         scrollTo(0, y);
     const key = routeKey(r);
     $$('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === key));
-    $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab==='lists'?key==='library/playlists':key.startsWith(a.dataset.tab)));
+    updateNavigation(key);
     syncRows();
     syncRails();
     if (!keepScroll) revealView(view);
