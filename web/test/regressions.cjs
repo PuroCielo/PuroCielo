@@ -154,6 +154,11 @@ const server = http.createServer((req, res) => {
         return Math.abs(a.x+a.width/2-b.x-b.width/2)<2 && Math.abs(a.y+a.height/2-b.y-b.height/2)<2;
       },nav);
       await aligned('#tabbar');
+      await p.locator('[data-tab=home]').hover();
+      await p.mouse.down();
+      await p.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('#tabbar .nav-glass')).scale)>1);
+      await p.mouse.up();
+      await aligned('#tabbar');
       await p.locator('[data-tab=profile]').click();
       await p.waitForFunction(()=>document.querySelector('#tabbar .nav-glass')?.getAnimations().length);
       await p.locator('[data-tab=library]').click();

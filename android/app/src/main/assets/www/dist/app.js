@@ -2169,6 +2169,8 @@ const disabled = () => reduced.matches || document.documentElement.classList.con
     }
     function stop() {
         active = null;
+        if (disabled())
+            document.querySelectorAll('.nav-glass').forEach(el => el.getAnimations?.().forEach(a => a.cancel()));
         springs.forEach(reset);
         cancelAnimationFrame(raf);
         raf = 0;
@@ -2283,14 +2285,27 @@ function placeGlass(nav, animate) {
     if (!animate || disabled() || !glass.animate || from === 'none')
         return;
     const start = new DOMMatrixReadOnly(from);
-    const shape = (t, k) => 'translate(' + (start.m41 + (x - start.m41) * t) + 'px,' + (start.m42 + (y - start.m42) * t) + 'px) scale(' +
-        (vertical ? 1 - k * .35 : 1 + k) + ',' + (vertical ? 1 + k : 1 - k * .35) + ')';
-    glass.animate([
-        { transform: from, backgroundPosition: '0% 50%', easing: 'ease-in' },
-        { transform: shape(.42, .24), backgroundPosition: '46% 50%', offset: .32, easing: 'ease-out' },
-        { transform: shape(1.014, -.055), backgroundPosition: '95% 50%', offset: .74, easing: 'ease-in-out' },
-        { transform: target, backgroundPosition: '100% 50%' }
-    ], { duration: 420 });
+    const distance = vertical ? y - start.m42 : x - start.m41;
+    const span = vertical ? height : width;
+    const travel = Math.min(3, Math.abs(distance) / span);
+    const duration = 430 + travel * 32;
+    // Sample a damped step. Stretch peaks at maximum speed, then recoils on arrival.
+    const frames = Array.from({ length: 33 }, (_, i) => {
+        const t = i / 32, decay = Math.exp(-7 * t);
+        const progress = 1 - decay * (Math.cos(6 * t) + 7 / 6 * Math.sin(6 * t));
+        const stretch = decay * Math.sin(6 * t) * (.68 + .14 * travel);
+        const sx = 1 + (start.a - 1) * decay + stretch * (vertical ? -.16 : 1);
+        const sy = 1 + (start.d - 1) * decay + stretch * (vertical ? 1 : -.34);
+        const dx = start.m41 + (x - start.m41) * progress;
+        const dy = start.m42 + (y - start.m42) * progress;
+        // The reflection trails the leading edge and reverses with the direction.
+        const shine = Math.min(1, t * 1.6);
+        return {
+            transform: i === 32 ? target : 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')',
+            backgroundPosition: (distance > 0 ? 100 * shine : 100 * (1 - shine)) + '% 50%'
+        };
+    });
+    glass.animate(frames, { duration, easing: 'linear' });
 }
 function updateNavigation(key) {
     const bar = document.getElementById('tabbar');
@@ -2725,7 +2740,7 @@ function initDiagnostics() {
         addEventListener(type, () => { recordDiagnostic(type); (0, state_js_1.emit)('availability'); (0, ui_js_1.toast)(type === 'online' ? 'Подключение восстановлено' : 'Нет интернета. Музыка на устройстве доступна.', 'info'); });
 }
 function diagnosticReport() {
-    return { version: '1.23.3', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
+    return { version: '1.23.4', platform: window.PuroDesktop ? 'Windows' : window.PuroNative ? 'Android' : 'Web', online: navigator.onLine, events: events.map(x => ({ ...x })) };
 }
 function showDiagnostics() {
     const text = JSON.stringify(diagnosticReport(), null, 2);
@@ -6255,7 +6270,7 @@ let token = '', connecting = false, active = null, connectionRevision = 0;
 let remembered = localStorage.getItem('puro-desktop-reconnect') === '1', sessionAllowed = false, retryTimer;
 const desktopRemembered = () => remembered;
 exports.desktopRemembered = desktopRemembered;
-exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.3/PuroCielo-Setup.exe';
+exports.windowsDownload = 'https://github.com/PuroCielo/PuroCielo/releases/download/windows-1.23.4/PuroCielo-Setup.exe';
 const desktopConnected = () => !!token;
 exports.desktopConnected = desktopConnected;
 const desktopConnecting = () => connecting;
@@ -7164,7 +7179,7 @@ async function checkAppUpdate(silent = false) {
         sessionStorage.setItem('puro-update-notice', result.version);
         const ready = !!result.ready && !!window.PuroDesktop;
         const message = ready ? 'Обновление скачано и проверено. Плеер перезапустится, музыка и настройки сохранятся.' : 'После скачивания и проверки откроется системный установщик. Подтвердите обновление в нём.';
-        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.3. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
+        (0, ui_js_1.openModal)({ title: `Доступна версия ${result.version}`, html: `<p>Текущая версия: 1.23.4. ${message}</p><p style="white-space:pre-wrap">${(0, util_js_1.esc)(result.notes)}</p>`, actions: [
                 { label: 'Позже' },
                 { label: ready ? 'Обновить и перезапустить' : 'Скачать и установить', primary: true, keep: true, onClick: async (modal) => {
                         const button = modal.el.querySelector('[data-act="1"]');
@@ -14948,7 +14963,7 @@ function settingsView(section) {
         ${srow('Заставка при запуске', 'Логотип и приветствие при открытии.', sw('splash', s.splash))}
         ${srow('Не гасить экран', 'Пока играет музыка (если поддерживается).', sw('keepAwake', s.keepAwake))}
         ${srow('Горячие клавиши', 'Пробел, стрелки, N / P, S, R, L, M, D, F, Q…', `<button class="btn btn-soft sm" data-action="shortcuts">${(0, icons_js_1.icon)('keyboard')}Показать</button>`)}
-        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.3. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.3. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
+        ${(window.PuroDesktop?.checkUpdate || window.PuroNative?.checkUpdate) ? srow('Обновления приложения', window.PuroDesktop ? 'Версия 1.23.4. Обновления скачиваются автоматически и устанавливаются после подтверждения.' : 'Версия 1.23.4. Проверка при запуске. Установка только по вашему выбору.', `<button class="btn btn-soft sm" data-action="check-update">Проверить обновления</button>`) : ''}
         ${srow('Диагностика', 'Версия, платформа и коды последних ошибок. Без названий песен, ссылок и данных профиля.', `<button class="btn btn-soft sm" data-action="diagnostics">Показать</button>`)}
         ${srow('Сбросить настройки', 'Вернуть всё по умолчанию (музыка и плейлисты останутся).', `<button class="btn btn-soft sm btn-danger" data-action="reset-settings">${(0, icons_js_1.icon)('refresh')}Сбросить</button>`)}
       </div>`
